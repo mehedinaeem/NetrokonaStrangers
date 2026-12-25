@@ -1,3 +1,4 @@
+import { databaseIso } from '../../db/timestamps.js';
 import type { Runtime } from '../../core/runtime.js';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../core/errors.js';
@@ -59,7 +60,7 @@ export async function savedCase(
           id: string;
           sender: string;
           recipient: string;
-          sent_at: Date;
+          sent_at: Date | string;
           ciphertext: string;
           key_id: string;
         }>(
@@ -70,7 +71,7 @@ export async function savedCase(
             id: row.id,
             sender: row.sender,
             recipient: row.recipient,
-            sentAt: row.sent_at.toISOString(),
+            sentAt: databaseIso(row.sent_at),
             text: saved.repository.decrypt(row),
           })),
         };
@@ -79,8 +80,8 @@ export async function savedCase(
         id: string;
         device_id: string;
         identity_id: string;
-        first_active: Date;
-        last_active: Date;
+        first_active: Date | string;
+        last_active: Date | string;
         ciphertext: string;
         key_id: string;
       }>(
@@ -91,8 +92,8 @@ export async function savedCase(
           id: row.id,
           identityId: row.identity_id,
           deviceId: row.device_id,
-          firstActive: row.first_active.toISOString(),
-          lastActive: row.last_active.toISOString(),
+          firstActive: databaseIso(row.first_active),
+          lastActive: databaseIso(row.last_active),
           ...(JSON.parse(saved.repository.decrypt(row)) as {
             ip: string;
             browser: string;

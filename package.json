@@ -28,7 +28,10 @@
     "db:cleanup": "node --env-file-if-exists=.env server/dist/scripts/database.js cleanup",
     "db:admin:create": "node --env-file-if-exists=.env server/dist/scripts/database.js admin",
     "test:db": "npm run build -w shared && tsx --test tests/database.integration.ts",
-    "db:admin:totp-reset": "node --env-file-if-exists=.env server/dist/scripts/database.js totp-reset"
+    "db:admin:totp-reset": "node --env-file-if-exists=.env server/dist/scripts/database.js totp-reset",
+    "db:status": "node --env-file-if-exists=.env server/dist/scripts/release.js status",
+    "db:migration-digest": "node server/dist/scripts/release.js digest",
+    "test:deploy": "node scripts/verify-deployment.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
