@@ -43,7 +43,7 @@ export function savedRouter(runtime: Runtime) {
         ...config,
         id: actor.id,
         csrf: savedCsrf(token),
-        expiresAt: actodatabaseIso(r.expires_at),
+        expiresAt: actor.expires_at.toISOString(),
       });
     } catch (error) {
       if (error instanceof AppError && error.status === 401)
