@@ -1,3 +1,4 @@
+import { databaseDate } from '../../db/timestamps.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
@@ -29,11 +30,16 @@ export class SavedRepository {
     );
   }
   async authenticate(tx: SavedTx, token: string, lock = true) {
-    const result = await tx.execute<SavedActor>(
+    const result = await tx.execute<
+      Omit<SavedActor, 'expires_at'> & { expires_at: Date | string }
+    >(
       sql`SELECT i.id,c.device_id,least(i.expires_at,c.expires_at) AS expires_at,i.policy_version FROM saved_credentials c JOIN saved_identities i ON i.id=c.identity_id WHERE c.token_hash=${tokenHash(token)} AND c.expires_at>now() AND i.expires_at>now() AND (i.banned_until IS NULL OR i.banned_until<=now()) ${lock ? sql`FOR SHARE OF i,c` : sql``}`,
     );
     if (!result.rows[0]) throw new AppError(401, 'UNAUTHORIZED');
-    return result.rows[0];
+    return {
+      ...result.rows[0],
+      expires_at: databaseDate(result.rows[0].expires_at),
+    };
   }
   async identity(token: string | null, policy: string) {
     return this.db.transaction(async (tx) => {

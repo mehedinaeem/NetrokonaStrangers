@@ -1,3 +1,4 @@
+import { databaseDate } from '../../db/timestamps.js';
 import { sql } from 'drizzle-orm';
 import type { Runtime } from '../../core/runtime.js';
 import { AppError } from '../../core/errors.js';
@@ -23,11 +24,11 @@ export class SavedService {
     );
     if (revision === this.changes)
       this.blocked = new Set(blocks.rows.map((r) => `${r.owner}:${r.peer}`));
-    const bans = await db.execute<{ id: string; banned_until: Date }>(
+    const bans = await db.execute<{ id: string; banned_until: Date | string }>(
       sql`SELECT id,banned_until FROM saved_identities WHERE banned_until>now() LIMIT 100000`,
     );
     this.banned = new Map(
-      bans.rows.map((r) => [r.id, r.banned_until.getTime()]),
+      bans.rows.map((r) => [r.id, databaseDate(r.banned_until).getTime()]),
     );
   }
   touch(guest: string) {
