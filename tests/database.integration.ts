@@ -654,7 +654,7 @@ test('staff HTTP authentication, secure cookie, TOTP replay, CSRF, logout and se
     const redirect = await fetch(f.base + '/admin/login', {
       redirect: 'manual',
     });
-    assert.equal(redirect.status, 303);
+    assert.equal(redirect.status, 308);
     assert.equal(
       redirect.headers.get('location'),
       'https://campus.example/admin/login',
@@ -1600,7 +1600,17 @@ test('Saved Strangers persists cookie identities, isolates history, requires mut
         await request('/api/guest/session', undefined, {
           adult: true,
           rulesAccepted: true,
-          policyVersion: 'stale',
+          policyVersion: 'malformed',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request('/api/guest/session', undefined, {
+          adult: true,
+          rulesAccepted: true,
+          policyVersion: '0'.repeat(64),
         })
       ).status,
       409,
