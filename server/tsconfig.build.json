@@ -4,5 +4,5 @@
     "outDir": "dist",
     "rootDir": ".."
   },
-  "include": ["src", "../shared/src", "../scripts/database.ts"]
+  "include": ["src", "../shared/src", "../scripts/*.ts"]
 }

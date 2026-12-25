@@ -1,3 +1,4 @@
+import { databaseIso } from '../../db/timestamps.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
@@ -83,7 +84,7 @@ export function savedRouter(runtime: Runtime) {
         const invites = await tx.execute<{
           id: string;
           sender: string;
-          expires_at: Date;
+          expires_at: Date | string;
         }>(
           sql`SELECT v.id,v.sender,v.expires_at FROM saved_invitations v WHERE v.recipient=${actor.id} AND v.expires_at>now() AND EXISTS(SELECT 1 FROM saved_links a JOIN saved_links b ON b.owner=a.peer AND b.peer=a.owner WHERE a.owner=${actor.id} AND a.peer=v.sender AND NOT a.blocked AND NOT b.blocked) ORDER BY v.created_at LIMIT 100`,
         );
@@ -98,7 +99,7 @@ export function savedRouter(runtime: Runtime) {
           invitations: invites.rows.map((i) => ({
             id: i.id,
             strangerId: i.sender,
-            expiresAt: i.expires_at.toISOString(),
+            expiresAt: databaseIso(i.expires_at),
           })),
         };
       }),
@@ -199,9 +200,9 @@ export function savedRouter(runtime: Runtime) {
       await run(res.locals.savedToken, async (tx, actor) => {
         const r = await tx.execute<{
           id: string;
-          started_at: Date;
-          ended_at: Date | null;
-          expires_at: Date;
+          started_at: Date | string;
+          ended_at: Date | string | null;
+          expires_at: Date | string;
           peer: string;
         }>(
           sql`SELECT id,started_at,ended_at,expires_at,CASE WHEN first=${actor.id} THEN second ELSE first END AS peer FROM saved_conversations WHERE (first=${actor.id} OR second=${actor.id}) AND expires_at>now() ORDER BY started_at DESC,id LIMIT 100`,
@@ -209,9 +210,9 @@ export function savedRouter(runtime: Runtime) {
         return {
           conversations: r.rows.map((r) => ({
             id: r.id,
-            startedAt: r.started_at.toISOString(),
-            endedAt: r.ended_at?.toISOString() ?? null,
-            expiresAt: r.expires_at.toISOString(),
+            startedAt: databaseIso(r.started_at),
+            endedAt: databaseIso(r.ended_at),
+            expiresAt: databaseIso(r.expires_at),
             peer: r.peer,
           })),
         };
@@ -247,9 +248,9 @@ export function savedRouter(runtime: Runtime) {
           recipient: string;
           ciphertext: string;
           key_id: string;
-          sent_at: Date;
-          delivered_at: Date | null;
-          read_at: Date | null;
+          sent_at: Date | string;
+          delivered_at: Date | string | null;
+          read_at: Date | string | null;
         }>(
           sql`SELECT * FROM saved_messages WHERE conversation_id=${id.data} ORDER BY sent_at,id LIMIT 51 OFFSET ${offset.data}`,
         );
@@ -259,9 +260,9 @@ export function savedRouter(runtime: Runtime) {
             sender: r.sender,
             recipient: r.recipient,
             text: repository().decrypt(r),
-            sentAt: r.sent_at.toISOString(),
-            deliveredAt: r.delivered_at?.toISOString() ?? null,
-            readAt: r.read_at?.toISOString() ?? null,
+            sentAt: databaseIso(r.sent_at),
+            deliveredAt: databaseIso(r.delivered_at),
+            readAt: databaseIso(r.read_at),
           })),
           hasMore: r.rows.length > 50,
         };

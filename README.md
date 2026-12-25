@@ -22,7 +22,7 @@ npm run db:migrate
 npm run db:init
 ```
 
-The 11 schemas store expiring anonymous session/conversation metadata, metrics, reports, blocks, bans, staff credentials/sessions, audit logs, aggregates and settings. Ordinary message rows remain absent by default. Optional encrypted moderation content requires explicit operator opt-in, a finite 1–72-hour window, a separate key and a generated privacy notice accepted before chatting. See [database schema, retention and operations](docs/database.md). Never automatically run production migrations at web startup.
+The database tables store expiring anonymous session/conversation metadata, metrics, reports, blocks, bans, staff credentials/sessions, audit logs, aggregates and settings. Ordinary message rows remain absent by default. Optional encrypted moderation content requires explicit operator opt-in, a finite 1–72-hour window, a separate key and a generated privacy notice accepted before chatting. See [database schema, retention and operations](docs/database.md). Never automatically run production migrations at web startup.
 
 ## Verification and commands
 
@@ -61,15 +61,11 @@ No credential is exposed to JavaScript: the server sets an HttpOnly cookie. On s
 
 See [text messaging, receipts and privacy](docs/messaging.md), [matchmaking states, races and single-dyno limits](docs/matchmaking.md) and [backend protocol and limits](docs/backend.md) for every route/event, cookie behavior, reconnect semantics, moderation limitations and configuration. `GET /api/health` is public process liveness; `GET /api/presence` reports real connected guests only. Neither endpoint returns private data. Guest cookies never authorize administrative APIs; `/admin` serves only the application shell.
 
-## Heroku
+## Heroku and GitHub CI/CD
 
-Use the Node.js buildpack and one Basic web dyno. The root `Procfile` runs `npm start`; `heroku-postbuild` compiles all workspaces before development dependencies are pruned. Heroku supplies `PORT`, and the server listens on `0.0.0.0`.
+The project includes GitHub Actions checks, disposable PostgreSQL integration tests, production/development deployment smoke tests, a Heroku app manifest and an explicit migration approval guard in release phase. Deployment targets one Basic web dyno with the Node.js buildpack on `heroku-24`. No database or credentials are created automatically.
 
-Set `NODE_ENV=production`, an exact HTTPS `APP_ORIGIN`, `DATABASE_URL`, and `TRUST_PROXY_HOPS=1` behind Heroku's single trusted router hop. Keep proxy trust at zero locally. Provision PostgreSQL separately; a web dyno does not include it. Configure certificate-verified database TLS according to the provider. Never disable certificate verification. Development dependencies must be available during the build; no Docker or Redis is needed.
-
-Live guest credentials, pairs, presence and retry state remain process-local, so dyno restarts invalidate live sessions. PostgreSQL metadata and moderation records survive only for their configured finite retention. Message text persists only in explicitly enabled encrypted moderation mode. Apply reviewed migrations before first production startup; the web process does not run DDL. Do not scale to multiple processes/dynos without redesigning shared session and pairing state. SIGTERM/SIGINT close guests, HTTP/Socket.IO and the database pool with a nine-second shutdown limit.
-
-See [architecture](docs/architecture.md), [permanent project rules](AGENTS.md) and [verification results](docs/verification.md). This is an independent project, not an official government service.
+Follow the [deployment guide](docs/deployment.md) for `mehedinaeem/NetrokonaStrangers`, configure the Heroku app and protected GitHub environment, and approve the first migration-backed deployment. The deployment job is inactive until `HEROKU_APP_NAME` is configured. Keep ordinary/Saved message storage off until their prerequisites and disclosures are verified.
 
 ## Safety
 
@@ -84,4 +80,5 @@ Optional interests/starters, live guest counts, sound/browser-alert opt-ins, Nex
 The district-localized frontend uses Bengali by default (English is available), real credited Bijoypur/Birishiri, Someshwari, Mogra and Durgapur memorial photos, local interests and conversation starters, ten upazilas, and a public-link share action. Matching is anonymous and is not restricted to verified Netrokona residents. See [local sources, photo licensing and a launch plan](docs/netrokona-local-guide.md).
 
 The copy is intentionally distributed without the uploaded private `.env`, generated build directories or `node_modules`. Use the included `.env.example` and local deployment configuration.
+
 # NetrokonaStrangers
