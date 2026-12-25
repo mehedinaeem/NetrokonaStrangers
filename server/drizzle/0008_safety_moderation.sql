@@ -1,0 +1,16 @@
+ALTER TABLE "audit_logs" DROP CONSTRAINT "audit_bounds";--> statement-breakpoint
+ALTER TABLE "reports" DROP CONSTRAINT "report_values";--> statement-breakpoint
+ALTER TABLE "bans" ADD COLUMN "automatic" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "severity" text DEFAULT 'medium' NOT NULL;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "details_ciphertext" text;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "details_key_id" text;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "notes_ciphertext" text;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "notes_key_id" text;--> statement-breakpoint
+CREATE INDEX "report_severity_idx" ON "reports" USING btree ("severity","created_at");--> statement-breakpoint
+ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_bounds" CHECK ("audit_logs"."expires_at" > "audit_logs"."created_at" AND "audit_logs"."expires_at" <= "audit_logs"."created_at" + interval '365 days' AND "audit_logs"."action" IN ('content_access','content_access_denied','report_decision','report_assigned','admin_created','settings_updated','login','logout','ban_created','ban_revoked','data_deleted','totp_reset','automatic_restriction','report_triaged','moderator_note') AND "audit_logs"."purpose" IN ('investigate_report','moderate_report','operator_setup') AND "audit_logs"."outcome" IN ('allowed','denied','error'));--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "report_safety_bounds" CHECK ("reports"."severity" IN ('low','medium','high','critical') AND (("reports"."details_ciphertext" IS NULL AND "reports"."details_key_id" IS NULL) OR ("reports"."details_ciphertext" IS NOT NULL AND "reports"."details_key_id" IS NOT NULL AND octet_length("reports"."details_ciphertext") BETWEEN 1 AND 8000 AND length("reports"."details_key_id")=64)) AND (("reports"."notes_ciphertext" IS NULL AND "reports"."notes_key_id" IS NULL) OR ("reports"."notes_ciphertext" IS NOT NULL AND "reports"."notes_key_id" IS NOT NULL AND octet_length("reports"."notes_ciphertext") BETWEEN 1 AND 48000 AND length("reports"."notes_key_id")=64)));--> statement-breakpoint
+UPDATE reports SET reason='sexual-harassment' WHERE reason='sexual-content';
+--> statement-breakpoint
+UPDATE reports SET severity=CASE WHEN reason='threats' THEN 'critical' WHEN reason IN ('sexual-harassment','hate-speech','private-information') THEN 'high' WHEN reason='spam' THEN 'low' ELSE 'medium' END;
+--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "report_values" CHECK ("reports"."reason" IN ('harassment','sexual-harassment','threats','hate-speech','spam','private-information','impersonation','other') AND "reports"."status" IN ('open','under_review','resolved') AND ("reports"."decision" IS NULL OR "reports"."decision" IN ('dismissed','warned','restricted','banned')) AND ("reports"."reporter_guest_id" IS NULL OR "reports"."target_guest_id" IS NULL OR "reports"."reporter_guest_id" <> "reports"."target_guest_id") AND "reports"."expires_at" > "reports"."created_at" AND "reports"."expires_at" <= "reports"."created_at" + interval '30 days');
