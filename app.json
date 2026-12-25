@@ -1,0 +1,35 @@
+{
+  "name": "Netrokona Strangers",
+  "description": "Independent anonymous one-to-one community chat for Netrokona, Bangladesh.",
+  "stack": "heroku-24",
+  "buildpacks": [{ "url": "heroku/nodejs" }],
+  "formation": { "web": { "quantity": 1, "size": "basic" } },
+  "env": {
+    "NODE_ENV": { "value": "production" },
+    "APP_ORIGIN": {
+      "description": "Exact public HTTPS origin, without a trailing slash.",
+      "required": true
+    },
+    "DATABASE_URL": {
+      "description": "Separately provisioned PostgreSQL URL. Use a non-superuser role without BYPASSRLS.",
+      "required": true
+    },
+    "DATABASE_SSL_CA": {
+      "description": "Provider CA PEM when the server certificate chain is not already trusted. Certificate verification is always enabled.",
+      "required": false
+    },
+    "ADMIN_ENCRYPTION_KEY": {
+      "description": "Separate secret: exactly 64 hexadecimal characters for encrypted staff TOTP and report evidence.",
+      "required": true
+    },
+    "ADMIN_REQUIRE_TOTP": { "value": "true" },
+    "TRUST_PROXY_HOPS": { "value": "1" },
+    "DB_POOL_MAX": { "value": "5" },
+    "MESSAGE_RETENTION_MODE": { "value": "disabled" },
+    "SAVED_STRANGERS_ENABLED": { "value": "false" },
+    "MIGRATION_APPROVAL_DIGEST": {
+      "description": "Explicit approval of the reviewed migration digest for the initial release. Generate with npm run db:migration-digest after building. Future migration changes need a fresh approval.",
+      "required": true
+    }
+  }
+}

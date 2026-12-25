@@ -1,0 +1,114 @@
+name: CI and Heroku deployment
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      approve_migrations:
+        description: 'I reviewed the SQL migrations in this commit and approve applying this exact migration digest.'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality and production smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run format:check
+      - run: npm run test:deploy
+      - name: Verify the compiled runtime after development dependencies are pruned
+        run: |
+          npm prune --omit=dev
+          node scripts/verify-deployment.mjs --runtime-only
+
+  postgres:
+    name: PostgreSQL migrations and authorization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-bootstrap-only
+          POSTGRES_DB: nazrul_integration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nazrul_integration"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Create a disposable role that cannot bypass row security
+        env:
+          PGPASSWORD: ci-bootstrap-only
+        run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/ci/database-role.sql
+      - name: Test real migrations, encryption, access control and deletion
+        env:
+          TEST_DATABASE_URL: postgresql://netrokona_ci:ci-local-only@127.0.0.1:5432/nazrul_integration
+        run: npm run test:db
+
+  deploy:
+    name: Deploy verified main to Heroku
+    needs: [quality, postgres]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.HEROKU_APP_NAME != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.HEROKU_APP_ORIGIN }}
+    concurrency:
+      group: heroku-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Compile the migration approval tool
+        run: |
+          npm run build -w shared
+          npm run build -w server
+      - name: Deploy the verified commit and check its release
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP_NAME: ${{ vars.HEROKU_APP_NAME }}
+          HEROKU_APP_ORIGIN: ${{ vars.HEROKU_APP_ORIGIN }}
+          APPROVE_MIGRATIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_migrations && 'true' || 'false' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/heroku-deploy.mjs

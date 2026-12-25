@@ -5,5 +5,5 @@
     "moduleResolution": "NodeNext",
     "noEmit": true
   },
-  "include": ["*.ts", "../drizzle.config.ts", "../scripts/database.ts"]
+  "include": ["*.ts", "../drizzle.config.ts", "../scripts/*.ts"]
 }

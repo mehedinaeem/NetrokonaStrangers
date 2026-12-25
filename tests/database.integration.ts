@@ -1,3 +1,4 @@
+import { migrationStatus } from '../server/src/db/migration-status.js';
 import { SavedRepository } from '../server/src/modules/saved/repository.js';
 import { savedCase } from '../server/src/modules/saved/admin.js';
 import {
@@ -1859,4 +1860,23 @@ test('Saved Strangers persists cookie identities, isolates history, requires mut
     repo.policy.version,
   );
   assert.equal(restored.actor.id, survivor.id);
+});
+
+test('release preflight validates the real applied migration ledger and refuses a changed checksum', async () => {
+  const status = await migrationStatus(db);
+  assert.equal(status.pending.length, 0);
+  const first = await db.execute<{ id: number; hash: string }>(
+    sql`SELECT id,hash FROM drizzle.__drizzle_migrations ORDER BY created_at,id LIMIT 1`,
+  );
+  const original = first.rows[0]!;
+  try {
+    await db.execute(
+      sql`UPDATE drizzle.__drizzle_migrations SET hash=${'0'.repeat(64)} WHERE id=${original.id}`,
+    );
+    await assert.rejects(migrationStatus(db), /Applied migrations differ/);
+  } finally {
+    await db.execute(
+      sql`UPDATE drizzle.__drizzle_migrations SET hash=${original.hash} WHERE id=${original.id}`,
+    );
+  }
 });
