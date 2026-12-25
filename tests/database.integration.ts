@@ -1619,15 +1619,56 @@ test('Saved Strangers persists cookie identities, isolates history, requires mut
       b = await visitor(),
       c = await visitor();
     survivor = b;
+    assert.equal(
+      runtime.saved!.bindings.size,
+      3,
+      'each new browser must have a live identity binding',
+    );
+    assert.equal(
+      new Set([a.id, b.id, c.id]).size,
+      3,
+      'separate browser contexts must have separate persistent identities',
+    );
+    assert.equal(
+      runtime.presence.count,
+      3,
+      'all three authenticated guests must remain connected',
+    );
+    for (const v of [a, b, c]) {
+      assert.equal(
+        v.socket.connected,
+        true,
+        'guest must remain connected before matchmaking',
+      );
+      const guest = runtime.sessions.fromCookie(v.cookie);
+      assert.equal(
+        runtime.saved!.valid(guest.id),
+        true,
+        'returning identity must remain valid',
+      );
+      assert.equal(
+        runtime.matchmaking.state(guest.id),
+        'IDLE',
+        'guest must be idle before joining',
+      );
+    }
     const ma = event<{ conversationId: string }>(
-        a.socket,
-        'matchmaking:matched',
-      ),
-      mb = event(b.socket, 'matchmaking:matched');
-    await ack(a.socket, 'matchmaking:join', {});
-    await ack(b.socket, 'matchmaking:join', {});
-    const room = await ma;
-    await mb;
+      a.socket,
+      'matchmaking:matched',
+    );
+    const mb = event(b.socket, 'matchmaking:matched');
+    const [joinA, joinB, room] = await Promise.all([
+      ack(a.socket, 'matchmaking:join', {}),
+      ack(b.socket, 'matchmaking:join', {}),
+      ma,
+      mb,
+    ]);
+    assert.equal(joinA.ok, true, 'first saved guest join must be acknowledged');
+    assert.equal(
+      joinB.ok,
+      true,
+      'second saved guest join must be acknowledged',
+    );
     const sent = await ack(a.socket, 'chat:message', {
       conversationId: room.conversationId,
       clientMessageId: randomUUID(),
