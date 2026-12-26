@@ -1,4 +1,7 @@
-import { deploymentFailure, type DeploymentPhase } from '../server/src/core/deployment-diagnostics.js';
+import {
+  deploymentFailure,
+  type DeploymentPhase,
+} from '../server/src/core/deployment-diagnostics.js';
 import { parseEnv } from '../server/src/config/env.js';
 import { createDatabase } from '../server/src/db/client.js';
 import { migrateDatabase } from '../server/src/db/migrate.js';

@@ -83,7 +83,9 @@ export class ConfigurationError extends Error {
 export function parseEnv(input: NodeJS.ProcessEnv) {
   const result = environmentSchema.safeParse(input);
   if (!result.success)
-    throw new ConfigurationError(result.error.issues.map((issue) => issue.path.join('.')));
+    throw new ConfigurationError(
+      result.error.issues.map((issue) => issue.path.join('.')),
+    );
   const env = result.data;
   if (
     env.SAVED_STRANGERS_ENABLED === 'true' &&

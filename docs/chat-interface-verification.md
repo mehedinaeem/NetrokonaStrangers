@@ -33,4 +33,4 @@ No physical mobile devices, Safari engine or in-app browser were available in th
 - `npm run typecheck`: passed.
 - `npm test`: 76 passed, zero failures or skips (local socket access required).
 - `npm run build`: passed.
-- `npm run format:check`: blocked by formatting in pre-existing unrelated changes to `scripts/deployment-doctor.ts`, `scripts/release.ts`, `server/src/config/env.ts` and `server/src/core/deployment-diagnostics.ts`. These files were left untouched. A focused Prettier check passes for the redesign files.
+- `npm run format:check`: passed after formatting the four deployment diagnostic source files that blocked the initial CI run. Formatting changes do not alter configuration values or runtime behavior.
