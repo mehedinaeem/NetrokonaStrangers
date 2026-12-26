@@ -6,9 +6,25 @@ The GitHub repository is [mehedinaeem/NetrokonaStrangers](https://github.com/meh
 
 `.github/workflows/pipeline.yml` runs on pushes, pull requests and manual dispatch. Its two required checks are **Quality and production smoke tests** and **PostgreSQL migrations and authorization**. They run lint, strict type checks, HTTP/socket tests, builds, formatting, real PostgreSQL integration tests, development API/WebSocket proxy checks, production static/gzip/API isolation checks, and a runtime smoke check after dev dependencies are pruned.
 
-PostgreSQL runs only as an ephemeral GitHub-hosted CI service. A bootstrap role creates the disposable `nazrul_integration` database role with `NOSUPERUSER NOBYPASSRLS`, so forced row security is exercised. This adds no Docker requirement to local development or Heroku and does not use production database credentials in CI.
+In GitHub Actions, PostgreSQL runs as an ephemeral GitHub-hosted CI service. A bootstrap role creates the disposable `nazrul_integration` database role with `NOSUPERUSER NOBYPASSRLS`, so forced row security is exercised. This adds no Docker requirement to local development or Heroku and does not use production database credentials in CI.
 
 A successful verified `main` commit can deploy through Heroku's source-upload and Build APIs. The deployment job uploads a Git archive of that exact commit, waits for its build and release, enforces one Basic web dyno and checks HTTPS health. It supports private GitHub repositories without sharing a GitHub token with Heroku. Superseded main commits and pull requests cannot deploy. Production deployments are serialized and never cancelled halfway through a migration.
+
+## Run the same checks before pushing
+
+Use Node 22 and a disposable local PostgreSQL database, preferably PostgreSQL 16 to match CI. The integration suite truncates its application tables; never supply a production database. Create the database and restricted role using `scripts/ci/database-role.sql` on a dedicated local instance. The test role must have `NOSUPERUSER NOBYPASSRLS`; the tests enforce both.
+
+```sh
+export TEST_DATABASE_URL='postgresql://netrokona_ci:ci-local-only@127.0.0.1:5432/nazrul_integration'
+npm run check:ci
+git config core.hooksPath .githooks
+```
+
+`check:ci` installs the lockfile with `npm ci`, then runs lint, type checking, unit tests, the production build, formatting, real PostgreSQL integration tests, development proxy and production deployment smoke tests. It also installs and prunes a temporary runtime copy with `npm prune --omit=dev` and verifies its compiled runtime, preserving the checkout's development tools. Each command has a 15-minute timeout, matching the quality job. It stops on any failure, refuses missing/nonlocal/incorrectly named test database URLs, never prints credentials, removes its temporary runtime copy, and never deploys or changes production configuration.
+
+The checked-in pre-push hook runs this same command and blocks pushes when a check fails or the test database is unavailable. Keep `TEST_DATABASE_URL` set to the disposable local instance when pushing. Hooks are local Git configuration: enable the hook in each new clone using the command above. Do not bypass it or weaken CI assertions to force a deployment.
+
+Privacy notices must describe the actual configured storage mode in English and Bengali. Keep long notices collapsed in the UI rather than deleting server disclosures. Their complete text contributes to the consent version, so notice changes require fresh consent.
 
 ## Create the repository and app
 

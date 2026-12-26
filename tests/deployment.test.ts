@@ -90,3 +90,36 @@ test('deployment cannot run outside the protected GitHub main workflow and does 
     );
   }
 });
+
+test('local CI gate refuses missing or nonlocal databases before running checks and never prints credentials', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const run = promisify(execFile);
+  const secret = 'local-gate-secret-fixture';
+  for (const url of [
+    '',
+    `postgresql://operator:${secret}@production.example/nazrul_integration`,
+    `postgresql://operator:${secret}@localhost/production`,
+  ]) {
+    try {
+      await run(process.execPath, ['scripts/check-ci.mjs'], {
+        env: { PATH: process.env.PATH, TEST_DATABASE_URL: url },
+      });
+      assert.fail(
+        'an unsafe or missing local test database must block the gate',
+      );
+    } catch (error) {
+      const result = error as {
+        stdout?: string;
+        stderr?: string;
+        code?: number;
+      };
+      assert.equal(result.code, 1);
+      assert.match(result.stderr ?? '', /TEST_DATABASE_URL/);
+      assert.ok(
+        !((result.stdout ?? '') + (result.stderr ?? '')).includes(secret),
+      );
+      assert.ok(!(result.stdout ?? '').includes('Checking:'));
+    }
+  }
+});

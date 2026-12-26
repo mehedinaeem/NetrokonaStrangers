@@ -34,3 +34,66 @@ test('retention refuses indefinite windows, missing operator acknowledgment, and
   ])
     assert.throws(() => parseEnv(input));
 });
+
+test('both languages disclose configured retention, reporting and anonymity limits in every storage mode', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://localhost/example',
+    REPORT_RETENTION_DAYS: '9',
+    GUEST_METADATA_RETENTION_DAYS: '3',
+    CHAT_METADATA_RETENTION_DAYS: '4',
+  };
+  const moderation = {
+    MESSAGE_RETENTION_MODE: 'moderation',
+    MODERATION_CONTENT_RETENTION_HOURS: '12',
+    RETENTION_OPERATOR_ACK: 'true',
+    RETENTION_ENCRYPTION_KEY: 'ab'.repeat(32),
+  };
+  const saved = {
+    SAVED_STRANGERS_ENABLED: 'true',
+    SAVED_ENCRYPTION_KEY: 'cd'.repeat(32),
+    SAVED_HISTORY_DAYS: '2',
+    SAVED_IDENTITY_DAYS: '20',
+    SAVED_SECURITY_DAYS: '3',
+  };
+  const policies = [
+    base,
+    { ...base, ...moderation },
+    { ...base, ...saved },
+    { ...base, ...saved, ...moderation },
+  ].map((input) => retentionPolicy(parseEnv(input)));
+  for (const [index, policy] of policies.entries()) {
+    retentionPolicySchema.parse(policy);
+    assert.match(policy.noticeEn, /consent.*report.*9 days/);
+    assert.match(policy.noticeBn, /সম্মতি.*রিপোর্ট.*9 দিন/);
+    assert.match(
+      policy.noticeEn,
+      /not absolute anonymity or end-to-end encryption/,
+    );
+    assert.match(policy.noticeBn, /সম্পূর্ণ অজ্ঞাত.*এন্ড-টু-এন্ড/);
+    if (index >= 2) {
+      assert.match(
+        policy.noticeEn,
+        /encrypted storage of message text.*2 days/,
+      );
+      assert.match(policy.noticeBn, /বার্তার লেখা.*2 দিন এনক্রিপ্ট/);
+      assert.match(policy.noticeEn, /20 days.*losing the cookie loses access/);
+      assert.match(policy.noticeBn, /20 দিন.*কুকি হারালে/);
+      assert.match(policy.noticeEn, /security logs.*3 days/);
+      assert.match(policy.noticeBn, /3 দিন.*নিরাপত্তা লগ/);
+      assert.match(policy.noticeEn, /open report, authorization and an audit/);
+    } else if (index === 1) {
+      assert.match(policy.noticeEn, /moderation.*12 hours/);
+      assert.match(policy.noticeBn, /মডারেশনের.*12 ঘণ্টা/);
+    } else {
+      assert.match(policy.noticeEn, /Ordinary conversation text is not stored/);
+      assert.match(policy.noticeBn, /সাধারণ কথোপকথনের লেখা সংরক্ষণ করা হয় না/);
+    }
+    if (index < 2) {
+      assert.match(policy.noticeEn, /metadata.*3\/4 days/);
+      assert.match(policy.noticeBn, /মেটাডেটা.*3\/4 দিন/);
+    }
+    assert.ok(!JSON.stringify(policy).includes('ab'.repeat(32)));
+    assert.ok(!JSON.stringify(policy).includes('cd'.repeat(32)));
+  }
+  assert.equal(new Set(policies.map((p) => p.version)).size, policies.length);
+});

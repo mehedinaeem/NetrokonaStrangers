@@ -83,12 +83,17 @@ async function development() {
       host: '127.0.0.1',
       port: 0,
       strictPort: false,
+      // This one-shot proxy check never edits source files or exercises HMR.
+      // Avoid starting a filesystem watcher that can outlive early shutdown.
+      watch: null,
       proxy: { '/api': backend, '/socket.io': { target: backend, ws: true } },
     },
   });
   let client;
   try {
     await vite.listen();
+    // Complete the initial scan before a short smoke test can close the server.
+    await vite.environments.client.depsOptimizer?.scanProcessing;
     const frontend = `http://127.0.0.1:${vite.httpServer.address().port}`;
     env.APP_ORIGIN = frontend;
     assert.equal((await fetch(frontend + '/api/health')).status, 200);
@@ -135,6 +140,7 @@ async function development() {
     );
   } finally {
     client?.disconnect();
+    await vite.environments.client.waitForRequestsIdle();
     await vite.close();
     runtime.shutdown();
     await new Promise((done) => sockets.close(done));

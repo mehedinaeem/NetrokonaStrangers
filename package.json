@@ -32,7 +32,8 @@
     "db:status": "node --env-file-if-exists=.env server/dist/scripts/release.js status",
     "db:migration-digest": "node server/dist/scripts/release.js digest",
     "test:deploy": "node scripts/verify-deployment.mjs",
-    "deploy:doctor": "node server/dist/scripts/deployment-doctor.js --stdin"
+    "deploy:doctor": "node server/dist/scripts/deployment-doctor.js --stdin",
+    "check:ci": "node scripts/check-ci.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
