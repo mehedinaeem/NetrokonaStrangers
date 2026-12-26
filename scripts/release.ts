@@ -1,3 +1,4 @@
+import { deploymentFailure, type DeploymentPhase } from '../server/src/core/deployment-diagnostics.js';
 import { parseEnv } from '../server/src/config/env.js';
 import { createDatabase } from '../server/src/db/client.js';
 import { migrateDatabase } from '../server/src/db/migrate.js';
@@ -6,6 +7,7 @@ import {
   migrationStatus,
 } from '../server/src/db/migration-status.js';
 import { sql } from 'drizzle-orm';
+let phase: DeploymentPhase = 'configuration';
 async function main() {
   const command = process.argv[2] ?? 'release';
   if (command === 'digest') {
@@ -26,12 +28,15 @@ async function main() {
     throw new Error(
       'Production release requires TRUST_PROXY_HOPS=1 and ADMIN_ENCRYPTION_KEY',
     );
+  phase = 'database connection';
   const database = createDatabase(
     env.DATABASE_URL,
     env.DB_POOL_MAX,
     env.NODE_ENV === 'production' ? { ca: env.DATABASE_SSL_CA } : undefined,
   );
   try {
+    await database.db.execute(sql`SELECT 1`);
+    phase = 'database permissions';
     const role = await database.db.execute<{ unsafe: boolean }>(
       sql`SELECT (rolsuper OR rolbypassrls) AS unsafe FROM pg_roles WHERE rolname=current_user`,
     );
@@ -39,12 +44,15 @@ async function main() {
       throw new Error(
         'The application database role must enforce row security',
       );
+    phase = 'migration history';
     let status = await migrationStatus(database.db);
     if (status.pending.length && command === 'release') {
+      phase = 'migration approval';
       if (process.env.MIGRATION_APPROVAL_DIGEST !== status.digest)
         throw new Error(
           'Pending migrations require explicit approval for this migration digest; review the SQL and run the manual deployment with approve_migrations=true',
         );
+      phase = 'migration execution';
       await migrateDatabase(database.db);
       status = await migrationStatus(database.db);
       if (status.pending.length)
@@ -59,18 +67,6 @@ async function main() {
   }
 }
 void main().catch((error: unknown) => {
-  // Database errors can contain connection/query details; expose only our static deployment errors.
-  const safe =
-    error instanceof Error &&
-    (error.message.startsWith('Production release requires') ||
-      error.message.startsWith('Pending migrations require') ||
-      error.message.startsWith('Applied migrations differ') ||
-      error.message ===
-        'The application database role must enforce row security');
-  console.error(
-    safe
-      ? error.message
-      : 'Release check failed. Verify configuration, certificate trust, database access and reviewed migrations.',
-  );
+  console.error(deploymentFailure(error, phase));
   process.exitCode = 1;
 });

@@ -74,12 +74,16 @@ const environmentSchema = z.object({
   HANDSHAKE_PER_MINUTE: integer(1, 1000, 30),
   SOCKET_EVENTS_PER_MINUTE: integer(1, 10000, 300),
 });
+export class ConfigurationError extends Error {
+  constructor(readonly fields: string[]) {
+    super(`Invalid environment variables: ${fields.join(', ')}`);
+    this.name = 'ConfigurationError';
+  }
+}
 export function parseEnv(input: NodeJS.ProcessEnv) {
   const result = environmentSchema.safeParse(input);
   if (!result.success)
-    throw new Error(
-      `Invalid environment variables: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw new ConfigurationError(result.error.issues.map((issue) => issue.path.join('.')));
   const env = result.data;
   if (
     env.SAVED_STRANGERS_ENABLED === 'true' &&

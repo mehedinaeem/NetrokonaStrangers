@@ -7,7 +7,13 @@ import {
   type ReportReason,
 } from '@nazrul-stranger/shared';
 import { usePlatform } from '../lib/usePlatform';
-import { useContext, useEffect, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { ChatController } from '../lib/useChat';
 import { BrandIcon } from '../components/Brand';
 import { Dialog } from '../components/Dialog';
@@ -34,6 +40,9 @@ export function Chat({
   const errorLabels = Object.fromEntries(
     Object.entries(chatErrors).map(([key, pair]) => [key, t(...pair)]),
   );
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const page = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
   const [starters, setStarters] = useState(false);
   const { platform } = usePlatform();
   const [evidence, setEvidence] = useState('');
@@ -67,11 +76,13 @@ export function Chat({
     if (element)
       nearBottom.current =
         element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    setAwayFromBottom(!nearBottom.current);
     setReading(nearBottom.current);
   }
   function scrollToLatest() {
     bottom.current?.scrollIntoView({ block: 'nearest' });
     nearBottom.current = true;
+    setAwayFromBottom(false);
     setReading(true);
     chat.markRead();
   }
@@ -88,6 +99,55 @@ export function Chat({
       window.removeEventListener('focus', read);
     };
   }, [setReading]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame = 0;
+    function resize() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        page.current?.style.setProperty(
+          '--chat-height',
+          `${viewport?.height ?? window.innerHeight}px`,
+        );
+        page.current?.style.setProperty(
+          '--chat-top',
+          `${viewport?.offsetTop ?? 0}px`,
+        );
+        if (nearBottom.current)
+          bottom.current?.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    resize();
+    viewport?.addEventListener('resize', resize);
+    viewport?.addEventListener('scroll', resize);
+    window.addEventListener('resize', resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', resize);
+      viewport?.removeEventListener('scroll', resize);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+  useEffect(() => {
+    function closeMenu(event: PointerEvent) {
+      if (menu.current?.open && !menu.current.contains(event.target as Node))
+        menu.current.open = false;
+    }
+    document.addEventListener('pointerdown', closeMenu);
+    return () => document.removeEventListener('pointerdown', closeMenu);
+  }, []);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = `${Math.min(field.scrollHeight, 128)}px`;
+    page.current?.style.setProperty(
+      '--composer-height',
+      `${field.offsetHeight + 16}px`,
+    );
+    if (nearBottom.current)
+      bottom.current?.scrollIntoView({ block: 'nearest' });
+  }, [draft]);
   const active =
     network &&
     chat.connected &&
@@ -131,7 +191,7 @@ export function Chat({
     if (sent) {
       setDraft('');
       chat.typingEvent(false);
-      input.current?.focus();
+      input.current?.focus({ preventScroll: true });
     }
   }
   const status = !chat.connected
@@ -178,28 +238,12 @@ export function Chat({
   )[chatScene(new Date(now))];
   return (
     <main
+      ref={page}
       id="main"
       tabIndex={-1}
       className="chat-page page-width"
       data-scene={chatScene(new Date(now))}
     >
-      <div className="chat-topline">
-        <a className="text-link" href="#/">
-          ← {t('Back to home', 'হোমে ফিরুন')}
-        </a>
-        <span className="presence">
-          <span
-            className={`status-dot ${chat.online === null ? 'muted' : ''}`}
-          />
-          {chat.online === null
-            ? t('Online count unavailable', 'অনলাইন সংখ্যা পাওয়া যাচ্ছে না')
-            : t(
-                `${chat.online} online now`,
-                `এখন অনলাইনে ${chat.online.toLocaleString('bn-BD')} জন`,
-              )}
-        </span>
-      </div>
-      <PlatformNotice platform={platform} compact />
       <div className="chat-layout">
         <section
           className="chat-window"
@@ -211,6 +255,13 @@ export function Chat({
             ))}
           </div>
           <header className="chat-header">
+            <a
+              className="icon-button chat-back"
+              href="#/"
+              aria-label={t('Back to home', 'হোমে ফিরুন')}
+            >
+              <Icon name="back" />
+            </a>
             <div className="stranger-avatar">
               <BrandIcon />
             </div>
@@ -225,59 +276,170 @@ export function Chat({
               conversationId={chat.room?.conversationId}
               connected={chat.connected}
             />
-            <time
-              className="chat-timer"
-              aria-label={t('Conversation duration', 'আলাপের সময়কাল')}
-            >
-              {formatDuration(elapsed, language)}
-            </time>
-            <button
-              className="icon-button"
-              disabled={
-                !hasRoom ||
-                !chat.connected ||
-                platform?.reportsEnabled === false
-              }
-              onClick={() => {
-                setEvidence('');
-                setEvidenceConsent(false);
-                setDetails('');
-                setDetailsConsent(false);
-                setAttached([]);
-                setDialog('report');
+            <details
+              className="chat-menu"
+              ref={menu}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector('summary')?.focus();
+                }
               }}
-              aria-label={t('Report stranger', 'রিপোর্ট করুন')}
             >
-              <Icon name="flag" />
-            </button>
-          </header>
-          <div className="scene-credit">
-            {t('Asia/Dhaka · ', 'বাংলাদেশ সময় · ')}
-            {t(sceneLabels[0], sceneLabels[1])}
-            <details>
-              <summary>{t('Scenery credits', 'দৃশ্যের কৃতিত্ব')}</summary>
-              <a href="https://commons.wikimedia.org/wiki/File:Hill_of_China_clay,_Bijoypur,_Netrokona.jpg">
-                Bijoypur · কুপি বাতি
-              </a>{' '}
-              ·{' '}
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/">
-                CC BY-SA 4.0
-              </a>
-              <br />
-              <a href="https://commons.wikimedia.org/wiki/File:Someshwari_River,_Durgapur,_Netrokona_1.jpg">
-                Someshwari · Salim Khandoker
-              </a>{' '}
-              ·{' '}
-              <a href="https://creativecommons.org/licenses/by-sa/3.0/">
-                CC BY-SA 3.0
-              </a>
-              <br />
-              {t(
-                'Time-of-day colour treatments; original haor and night illustrations.',
-                'সময়ভিত্তিক রঙের পরিবর্তন; হাওর ও রাতের মৌলিক চিত্র।',
-              )}
+              <summary aria-label={t('Conversation options', 'আলাপের বিকল্প')}>
+                <Icon name="more" />
+              </summary>
+              <div
+                className="chat-menu-panel"
+                onClick={(event) => {
+                  if (
+                    (event.target as HTMLElement).closest('button') &&
+                    menu.current
+                  )
+                    menu.current.open = false;
+                }}
+              >
+                <button
+                  className="text-link"
+                  disabled={
+                    (!hasRoom && !recentRoom) ||
+                    !chat.connected ||
+                    platform?.reportsEnabled === false
+                  }
+                  onClick={() => {
+                    setEvidence('');
+                    setEvidenceConsent(false);
+                    setDetails('');
+                    setDetailsConsent(false);
+                    setAttached([]);
+                    setDialog('report');
+                  }}
+                >
+                  {t('Report stranger', 'রিপোর্ট করুন')}
+                </button>
+                {!chat.connected && chat.accepted && (
+                  <button
+                    className="text-link"
+                    onClick={() => chat.reconnect()}
+                  >
+                    {t('Reconnect', 'আবার সংযুক্ত হোন')}
+                  </button>
+                )}
+                <div className="chat-menu-actions">
+                  <button
+                    className="button secondary"
+                    disabled={
+                      !hasRoom ||
+                      !chat.connected ||
+                      pending ||
+                      Boolean(platform?.maintenance)
+                    }
+                    onClick={() => {
+                      if (preferences.values.confirmNext) setDialog('next');
+                      else void chat.skip();
+                    }}
+                  >
+                    <Icon name="next" size={16} />
+                    {t('Next stranger', 'পরের আলাপসঙ্গী')}
+                  </button>
+                  <button
+                    className="text-link"
+                    disabled={!hasRoom && !waiting}
+                    onClick={() => {
+                      setDraft('');
+                      setDialog(null);
+                      void chat.leave();
+                    }}
+                  >
+                    <Icon name="exit" size={16} />
+                    {t('End chat', 'আলাপ শেষ করুন')}
+                  </button>
+                  <span className="message-limit">
+                    {draft.length}/{chat.maxMessageLength}
+                  </span>
+                </div>
+                <div className="chat-menu-actions">
+                  {(hasRoom || recentRoom) && chat.connected && (
+                    <button
+                      className="text-link danger-link"
+                      onClick={() =>
+                        void chat.request('moderation:block', {
+                          conversationId:
+                            chat.room?.conversationId ?? recentRoom,
+                        })
+                      }
+                    >
+                      {t('Block this stranger', 'এই আলাপসঙ্গীকে ব্লক করুন')}
+                    </button>
+                  )}
+                  {!hasRoom && recentRoom && chat.connected && (
+                    <button
+                      className="text-link"
+                      onClick={() => setDialog('report')}
+                    >
+                      {t(
+                        'Report the last stranger (within 5 minutes)',
+                        'শেষ আলাপসঙ্গীকে রিপোর্ট করুন (৫ মিনিটের মধ্যে)',
+                      )}
+                    </button>
+                  )}
+                </div>
+                <div className="scene-credit">
+                  {t('Asia/Dhaka · ', 'বাংলাদেশ সময় · ')}
+                  {t(sceneLabels[0], sceneLabels[1])}
+                  <details>
+                    <summary>{t('Scenery credits', 'দৃশ্যের কৃতিত্ব')}</summary>
+                    <a href="https://commons.wikimedia.org/wiki/File:Hill_of_China_clay,_Bijoypur,_Netrokona.jpg">
+                      Bijoypur · কুপি বাতি
+                    </a>{' '}
+                    ·{' '}
+                    <a href="https://creativecommons.org/licenses/by-sa/4.0/">
+                      CC BY-SA 4.0
+                    </a>
+                    <br />
+                    <a href="https://commons.wikimedia.org/wiki/File:Someshwari_River,_Durgapur,_Netrokona_1.jpg">
+                      Someshwari · Salim Khandoker
+                    </a>{' '}
+                    ·{' '}
+                    <a href="https://creativecommons.org/licenses/by-sa/3.0/">
+                      CC BY-SA 3.0
+                    </a>
+                    <br />
+                    {t(
+                      'Time-of-day colour treatments; original haor and night illustrations.',
+                      'সময়ভিত্তিক রঙের পরিবর্তন; হাওর ও রাতের মৌলিক চিত্র।',
+                    )}
+                  </details>
+                </div>
+                <p className="form-note">
+                  {t(
+                    'Basic Bangla, Banglish and English keyword/spam checks run before delivery. They can miss abuse or flag harmless text. Repeated violations may pause sending and matching. Text is not logged or automatically attached to reports.',
+                    'পাঠানোর আগে সাধারণ বাংলা, বাংলিশ ও ইংরেজি শব্দ/স্প্যাম পরীক্ষা হয়। এতে ভুল বা অপব্যবহার বাদ পড়তে পারে। বারবার নিয়ম ভাঙলে নতুন আলাপ/পাঠানো সাময়িক বন্ধ হতে পারে। বার্তা লগ বা স্বয়ংক্রিয়ভাবে রিপোর্টে যুক্ত হয় না।',
+                  )}
+                </p>
+                <time className="chat-menu-duration">
+                  {t('Conversation duration', 'আলাপের সময়কাল')} ·{' '}
+                  {formatDuration(elapsed, language)}
+                </time>
+                <p>
+                  {t(
+                    'Delivered means received by their browser, not read.',
+                    'পৌঁছেছে মানে ব্রাউজারে এসেছে, পড়া হয়েছে নয়।',
+                  )}
+                </p>
+                <a className="text-link" href="#/guidelines">
+                  {t('Safety & guidelines', 'নিরাপত্তা ও নিয়ম')}
+                </a>
+                <p>
+                  {t(
+                    'Independent community project. Not a government service.',
+                    'স্বাধীন কমিউনিটি উদ্যোগ। সরকারি সেবা নয়।',
+                  )}
+                </p>
+              </div>
             </details>
-          </div>
+          </header>
+          <PlatformNotice platform={platform} compact />
           <div
             className="message-area"
             ref={area}
@@ -306,8 +468,11 @@ export function Chat({
                       )}
                 </p>
                 <ol className="messages" aria-label={t('Messages', 'বার্তা')}>
-                  {chat.messages.map((message) => (
-                    <li key={message.id} className={`message ${message.side}`}>
+                  {chat.messages.map((message, index) => (
+                    <li
+                      key={message.id}
+                      className={`message ${message.side} ${chat.messages[index - 1]?.side === message.side ? 'grouped' : 'group-start'}`}
+                    >
                       <span className="message-author">
                         {message.side === 'self'
                           ? t('You', 'আপনি')
@@ -380,7 +545,14 @@ export function Chat({
                 </ol>
                 {chat.typing && active && (
                   <p className="typing-indicator" role="status">
-                    {t('Stranger is typing…', 'লিখছেন…')}
+                    <span className="typing-dots" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span className="sr-only">
+                      {t('Stranger is typing…', 'লিখছেন…')}
+                    </span>
                   </p>
                 )}
               </>
@@ -451,12 +623,14 @@ export function Chat({
             )}
             <div ref={bottom} />
           </div>
-          {chat.unread > 0 && (
+          {(awayFromBottom || chat.unread > 0) && (
             <button className="unread-indicator" onClick={scrollToLatest}>
-              {t(
-                `${chat.unread} new ${chat.unread === 1 ? 'message' : 'messages'} ↓`,
-                `${chat.unread.toLocaleString('bn-BD')}টি নতুন বার্তা ↓`,
-              )}
+              {chat.unread === 0
+                ? t('Latest messages ↓', 'সর্বশেষ বার্তা ↓')
+                : t(
+                    `${chat.unread} new ${chat.unread === 1 ? 'message' : 'messages'} ↓`,
+                    `${chat.unread.toLocaleString('bn-BD')}টি নতুন বার্তা ↓`,
+                  )}
             </button>
           )}
           {hasRoom && (
@@ -466,7 +640,8 @@ export function Chat({
                 aria-expanded={starters}
                 onClick={() => setStarters((v) => !v)}
               >
-                {t('Need a conversation starter?', 'আলাপ শুরুর একটা প্রশ্ন চান?')}
+                {t('Conversation ideas', 'আলাপের প্রশ্ন')}{' '}
+                <span aria-hidden="true">{starters ? '−' : '+'}</span>
               </button>
               {starters && (
                 <div className="starter-list">
@@ -490,7 +665,7 @@ export function Chat({
                               : value
                             : old,
                         );
-                        input.current?.focus();
+                        input.current?.focus({ preventScroll: true });
                       }}
                     >
                       {t(en, bn)}
@@ -520,7 +695,7 @@ export function Chat({
                   );
                   if (event.key === 'Escape') {
                     setEmoji(false);
-                    input.current?.focus();
+                    input.current?.focus({ preventScroll: true });
                   } else if (
                     [
                       'ArrowRight',
@@ -578,7 +753,7 @@ export function Chat({
               type="button"
               aria-label={t('Choose emoji', 'ইমোজি বেছে নিন')}
               aria-expanded={emoji}
-              disabled={!hasRoom || pending}
+              disabled={!active || pending}
               onClick={() => setEmoji(!emoji)}
             >
               <Icon name="smile" />
@@ -591,13 +766,13 @@ export function Chat({
               id="message-input"
               rows={1}
               maxLength={chat.maxMessageLength}
-              disabled={!hasRoom || pending}
+              disabled={!active || pending}
               value={draft}
               placeholder={
                 !chat.connected
                   ? t('Connect to chat first…', 'আগে চ্যাটে সংযুক্ত হোন…')
                   : active
-                    ? t('Say a little hello…', 'একটি হ্যালো দিয়ে শুরু হোক…')
+                    ? t('Say a little hello…', 'বার্তা লিখুন…')
                     : t('Waiting for a connection…', 'সংযোগের অপেক্ষায়…')
               }
               onBlur={() => chat.typingEvent(false)}
@@ -625,128 +800,7 @@ export function Chat({
               <Icon name="arrow" />
             </button>
           </form>
-          <p className="delivery-explanation">
-            {t(
-              'Delivered means received by their browser, not read. Retention follows the privacy notice you accepted.',
-              'পৌঁছেছে মানে ব্রাউজারে এসেছে, পড়া হয়েছে নয়। সংরক্ষণ আপনার মেনে নেওয়া গোপনীয়তার নীতি অনুযায়ী হয়।',
-            )}
-          </p>
-          <div className="chat-controls">
-            <button
-              className="button secondary"
-              disabled={
-                !hasRoom ||
-                !chat.connected ||
-                pending ||
-                Boolean(platform?.maintenance)
-              }
-              onClick={() => {
-                if (preferences.values.confirmNext) setDialog('next');
-                else void chat.skip();
-              }}
-            >
-              <Icon name="next" size={16} />
-              {t('Next stranger', 'পরের আলাপসঙ্গী')}
-            </button>
-            <button
-              className="text-link"
-              disabled={!hasRoom && !waiting}
-              onClick={() => {
-                setDraft('');
-                setDialog(null);
-                void chat.leave();
-              }}
-            >
-              <Icon name="exit" size={16} />
-              {t('End chat', 'আলাপ শেষ করুন')}
-            </button>
-            <span className="message-limit">
-              {draft.length}/{chat.maxMessageLength}
-            </span>
-          </div>
-          <div className="mobile-safety">
-            {(hasRoom || recentRoom) && chat.connected && (
-              <button
-                className="text-link danger-link"
-                onClick={() =>
-                  void chat.request('moderation:block', {
-                    conversationId: chat.room?.conversationId ?? recentRoom,
-                  })
-                }
-              >
-                {t('Block this stranger', 'এই আলাপসঙ্গীকে ব্লক করুন')}
-              </button>
-            )}
-            {!hasRoom && recentRoom && chat.connected && (
-              <button className="text-link" onClick={() => setDialog('report')}>
-                {t(
-                  'Report the last stranger (within 5 minutes)',
-                  'শেষ আলাপসঙ্গীকে রিপোর্ট করুন (৫ মিনিটের মধ্যে)',
-                )}
-              </button>
-            )}
-          </div>
         </section>
-        <aside className="chat-aside">
-          <span className="section-number">
-            {t('A SMALL REMINDER', 'একটু মনে রাখুন')}
-          </span>
-          <h2>
-            {t(
-              'A stranger today. A good conversation away.',
-              'আজ অচেনা। আলাপে চেনা।',
-            )}
-          </h2>
-          <p>
-            {t(
-              'There’s a person on the other side. Bring the kindness you’d bring to a friendly local adda.',
-              'ওপাশেও একজন মানুষ আছেন। স্থানীয় আড্ডার মতো এখানেও আন্তরিক থাকুন।',
-            )}
-          </p>
-          <ul className="chat-reminders">
-            <li>
-              {t('Keep personal details private.', 'ব্যক্তিগত তথ্য গোপন রাখুন।')}
-            </li>
-            <li>
-              {t('Be respectful. No pressure.', 'সম্মান করুন। চাপ দেবেন না।')}
-            </li>
-            <li>
-              {t('You can leave at any time.', 'যেকোনো সময় চলে যেতে পারেন।')}
-            </li>
-          </ul>
-          <a className="text-link" href="#/guidelines">
-            {t('Community guidelines', 'কমিউনিটির নিয়ম')} ↗
-          </a>
-          <div className="aside-bottom">
-            <Icon name="tea" size={32} />
-            <span lang="bn">কথা হোক, মন খুলে।</span>
-          </div>
-          {!hasRoom && recentRoom && chat.connected && (
-            <button className="text-link" onClick={() => setDialog('report')}>
-              {t(
-                'Report the last stranger (within 5 minutes)',
-                'শেষ আলাপসঙ্গীকে রিপোর্ট করুন (৫ মিনিটের মধ্যে)',
-              )}
-            </button>
-          )}
-          <p className="form-note">
-            {t(
-              'Basic Bangla, Banglish and English keyword/spam checks run before delivery. They can miss abuse or flag harmless text. Repeated violations may pause sending and matching. Text is not logged or automatically attached to reports.',
-              'পাঠানোর আগে সাধারণ বাংলা, বাংলিশ ও ইংরেজি শব্দ/স্প্যাম পরীক্ষা হয়। এতে ভুল বা অপব্যবহার বাদ পড়তে পারে। বারবার নিয়ম ভাঙলে নতুন আলাপ/পাঠানো সাময়িক বন্ধ হতে পারে। বার্তা লগ বা স্বয়ংক্রিয়ভাবে রিপোর্টে যুক্ত হয় না।',
-            )}
-          </p>
-          <button
-            className="text-link danger-link"
-            disabled={(!hasRoom && !recentRoom) || !chat.connected}
-            onClick={() =>
-              void chat.request('moderation:block', {
-                conversationId: chat.room?.conversationId ?? recentRoom,
-              })
-            }
-          >
-            {t('Block this stranger', 'এই আলাপসঙ্গীকে ব্লক করুন')}
-          </button>
-        </aside>
       </div>
       {chat.restrictionUntil && chat.restrictionUntil > now && (
         <p className="feedback" role="status">

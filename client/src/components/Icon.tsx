@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
 const paths = {
+  back: 'M20 12H4m6-6-6 6 6 6',
+  more: 'M12 5h.01M12 12h.01M12 19h.01',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   moon: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10Z',
   sun: 'M12 3V1m0 22v-2M3 12H1m22 0h-2M5.6 5.6 1.4 1.4m10 10 1.4 1.4M5.6 18.4 1.4-1.4m10-10 1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',

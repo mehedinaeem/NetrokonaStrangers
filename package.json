@@ -31,7 +31,8 @@
     "db:admin:totp-reset": "node --env-file-if-exists=.env server/dist/scripts/database.js totp-reset",
     "db:status": "node --env-file-if-exists=.env server/dist/scripts/release.js status",
     "db:migration-digest": "node server/dist/scripts/release.js digest",
-    "test:deploy": "node scripts/verify-deployment.mjs"
+    "test:deploy": "node scripts/verify-deployment.mjs",
+    "deploy:doctor": "node server/dist/scripts/deployment-doctor.js --stdin"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
