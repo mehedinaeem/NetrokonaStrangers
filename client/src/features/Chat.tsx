@@ -8,6 +8,7 @@ import {
 } from '@nazrul-stranger/shared';
 import { usePlatform } from '../lib/usePlatform';
 import {
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -71,6 +72,22 @@ export function Chat({
   const nearBottom = useRef(true);
   const lastOwn = useRef<string | undefined>(undefined);
   const setReading = chat.setReading;
+  const resizeComposer = useCallback(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.overflowY = 'hidden';
+    const borderHeight = field.offsetHeight - field.clientHeight;
+    field.style.height = `${field.scrollHeight + borderHeight}px`;
+    field.style.overflowY =
+      field.scrollHeight > field.clientHeight ? 'auto' : 'hidden';
+    page.current?.style.setProperty(
+      '--composer-height',
+      `${field.offsetHeight + 16}px`,
+    );
+    if (nearBottom.current)
+      bottom.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   function updateReading() {
     const element = area.current;
     if (element)
@@ -113,8 +130,7 @@ export function Chat({
           '--chat-top',
           `${viewport?.offsetTop ?? 0}px`,
         );
-        if (nearBottom.current)
-          bottom.current?.scrollIntoView({ block: 'nearest' });
+        resizeComposer();
       });
     }
     resize();
@@ -127,7 +143,7 @@ export function Chat({
       viewport?.removeEventListener('scroll', resize);
       window.removeEventListener('resize', resize);
     };
-  }, []);
+  }, [resizeComposer]);
   useEffect(() => {
     function closeMenu(event: PointerEvent) {
       if (menu.current?.open && !menu.current.contains(event.target as Node))
@@ -137,17 +153,33 @@ export function Chat({
     return () => document.removeEventListener('pointerdown', closeMenu);
   }, []);
   useLayoutEffect(() => {
+    resizeComposer();
+  }, [draft, resizeComposer]);
+  useEffect(() => {
     const field = input.current;
     if (!field) return;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, 128)}px`;
-    page.current?.style.setProperty(
-      '--composer-height',
-      `${field.offsetHeight + 16}px`,
-    );
-    if (nearBottom.current)
-      bottom.current?.scrollIntoView({ block: 'nearest' });
-  }, [draft]);
+    let width: number | undefined;
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver((entries) => {
+            const nextWidth = entries[0]?.contentRect.width;
+            if (nextWidth === undefined || nextWidth === width) return;
+            width = nextWidth;
+            resizeComposer();
+          });
+    observer?.observe(field);
+    let alive = true;
+    void document.fonts?.ready.then(() => {
+      if (alive) resizeComposer();
+    });
+    document.fonts?.addEventListener('loadingdone', resizeComposer);
+    return () => {
+      alive = false;
+      observer?.disconnect();
+      document.fonts?.removeEventListener('loadingdone', resizeComposer);
+    };
+  }, [resizeComposer]);
   const active =
     network &&
     chat.connected &&
@@ -766,6 +798,8 @@ export function Chat({
               ref={input}
               id="message-input"
               rows={1}
+              wrap="soft"
+              enterKeyHint="enter"
               maxLength={chat.maxMessageLength}
               disabled={!active || pending}
               value={draft}
@@ -780,16 +814,6 @@ export function Chat({
               onChange={(event) => {
                 setDraft(event.target.value);
                 chat.typingEvent(Boolean(event.target.value));
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault();
-                  void send();
-                }
               }}
             />
             <button

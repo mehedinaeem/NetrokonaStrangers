@@ -8,7 +8,9 @@ Headless desktop Chrome with mobile viewport emulation passed at 320, 360, 375, 
 
 - No horizontal document overflow; header and composer remain inside the viewport.
 - Long Bengali, English, unbroken words and emoji render inside message bubbles.
-- Multiline draft height stays bounded at 128px.
+- Enter and Shift+Enter insert native newlines without sending. The send button preserves internal line breaks.
+- Drafts grow with explicit newlines, wrapped Bengali/English text and paste, then shrink when shortened or sent. Height is capped at 160px and adapts to 30% of the visible viewport (with a one-line minimum); longer drafts scroll inside the input.
+- Existing drafts reflow when width changes without another keystroke. A 350px simulated keyboard viewport keeps the composer visible, and restoring height expands the draft again. Typing preserves both latest-message following and the position when reading older messages.
 - Reducing viewport height to 420px keeps the composer visible; restoring 780px restores the layout. This simulates viewport changes, not a physical mobile keyboard.
 - Sending clears the draft; received messages follow the bottom. Reading older messages preserves scroll position and shows the latest-message button, which returns to the bottom.
 - Header menu remains inside the viewport. Save Stranger opens and submits, report opens and submits, next confirms and clears the conversation, and end returns to an inactive composer.
@@ -25,12 +27,12 @@ Use two real guests with the feature appropriately configured. On Android Chrome
 4. Save a stranger with the feature enabled; submit a report, block, switch partners and end. Confirm the peer updates and reconnection behavior using real sockets.
 5. Open scenery credits and safety information from the menu. Verify notices and restrictions leave end/block/report accessible.
 
-No physical mobile devices, Safari engine or in-app browser were available in this environment. No production deployment was performed.
+No physical mobile devices, Safari engine or in-app browser were available in this environment. Deployment status is tracked by the GitHub Actions workflow.
 
 ## Repository checks
 
 - `npm run lint`: passed.
 - `npm run typecheck`: passed.
-- `npm test`: 76 passed, zero failures or skips (local socket access required).
+- `npm test`: 78 passed, zero failures or skips (local socket access required).
 - `npm run build`: passed.
 - `npm run format:check`: passed after formatting the four deployment diagnostic source files that blocked the initial CI run. Formatting changes do not alter configuration values or runtime behavior.
