@@ -31,17 +31,11 @@ export function SaveStranger({
       </button>
       {open && (
         <Dialog
-          title={t('Save this stranger', 'আলাপসঙ্গীকে সংরক্ষণ করুন')}
+          title={t('Save stranger', 'আলাপসঙ্গী সংরক্ষণ')}
           onClose={() => {
             if (!pending) setOpen(false);
           }}
         >
-          <p>
-            {t(
-              'Saving is private. Saving each other consents to future invitations and sharing online status. A new direct chat starts only after an invitation is accepted.',
-              'সংরক্ষণ ব্যক্তিগত। দুজন সংরক্ষণ করলে পরের আমন্ত্রণ ও অনলাইন অবস্থা দেখাতে সম্মতি হয়। নতুন আমন্ত্রণ গ্রহণ করলেই সরাসরি আড্ডা শুরু হবে।',
-            )}
-          </p>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -50,20 +44,13 @@ export function SaveStranger({
                 conversationId,
                 nickname,
               })
-                .then(() =>
-                  setFeedback(
-                    t(
-                      'Saved. Manage this contact in Saved Strangers.',
-                      'সংরক্ষিত। Saved Strangers থেকে পরিবর্তন করতে পারেন।',
-                    ),
-                  ),
-                )
+                .then(() => setFeedback(t('Saved.', 'সংরক্ষিত হয়েছে।')))
                 .catch((e) => setFeedback(e.message))
                 .finally(() => setPending(false));
             }}
           >
             <label htmlFor="saved-nickname">
-              {t('Private nickname (optional)', 'ব্যক্তিগত ডাকনাম (ঐচ্ছিক)')}
+              {t('Nickname (optional)', 'ডাকনাম (ঐচ্ছিক)')}
             </label>
             <input
               id="saved-nickname"

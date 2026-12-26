@@ -6,9 +6,10 @@ import {
 } from './guest-preferences';
 import { readPreference, savePreference } from './preferences';
 import type { Language } from './i18n';
+const PREFERENCES_KEY = 'nazrul.preferences.v2';
 export function useChatPreferences(language: Language) {
   const [values, setValues] = useState(() =>
-    parseGuestPreferences(readPreference('nazrul.preferences')),
+    parseGuestPreferences(readPreference(PREFERENCES_KEY)),
   );
   const [permission, setPermission] = useState<
     NotificationPermission | 'unsupported'
@@ -24,12 +25,13 @@ export function useChatPreferences(language: Language) {
     desktop = useRef<Notification | null>(null),
     lastAlert = useRef(0),
     alive = useRef(true),
+    prompted = useRef(false),
     alertGeneration = useRef(0);
   const change = useCallback(
     (patch: Partial<GuestPreferences>) =>
       setValues((current) => {
         const next = { ...current, ...patch };
-        savePreference('nazrul.preferences', JSON.stringify(next));
+        savePreference(PREFERENCES_KEY, JSON.stringify(next));
         return next;
       }),
     [],
@@ -57,7 +59,6 @@ export function useChatPreferences(language: Language) {
           ? Notification.permission
           : 'unsupported';
       setPermission(next);
-      if (next !== 'granted') change({ notifications: false });
     };
     const focus = () => {
       check();
@@ -74,7 +75,7 @@ export function useChatPreferences(language: Language) {
       void audio.current?.close().catch(() => {});
       audio.current = null;
     };
-  }, [change, clearAlerts]);
+  }, [clearAlerts]);
   const tone = useCallback(() => {
     const context = audio.current;
     if (!context || context.state !== 'running') return;
@@ -99,11 +100,7 @@ export function useChatPreferences(language: Language) {
   }, []);
   useEffect(() => {
     const unlock = () => {
-      if (values.sound)
-        void unlockAudio().catch(() => {
-          change({ sound: false });
-          setFeedback('sound-unavailable');
-        });
+      if (values.sound) void unlockAudio().catch(() => {});
     };
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
@@ -111,7 +108,24 @@ export function useChatPreferences(language: Language) {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [values.sound, unlockAudio, change]);
+  }, [values.sound, unlockAudio]);
+  const activate = useCallback(() => {
+    if (values.sound) void unlockAudio().catch(() => {});
+    if (
+      values.notifications &&
+      !prompted.current &&
+      'Notification' in window &&
+      window.isSecureContext &&
+      Notification.permission === 'default'
+    ) {
+      prompted.current = true;
+      void Notification.requestPermission()
+        .then((result) => {
+          if (alive.current) setPermission(result);
+        })
+        .catch(() => {});
+    }
+  }, [values.sound, values.notifications, unlockAudio]);
   const setSound = useCallback(
     async (enabled: boolean) => {
       setFeedback(null);
@@ -211,6 +225,7 @@ export function useChatPreferences(language: Language) {
     change,
     setSound,
     setNotifications,
+    activate,
     notify,
     clearAlerts,
   };

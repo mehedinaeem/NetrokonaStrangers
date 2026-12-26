@@ -114,7 +114,7 @@ export function Home({
             {t('Retry privacy notice', 'গোপনীয়তার নোটিশ আবার আনুন')}
           </button>
         )}
-        <PlatformNotice platform={platform} />
+        <PlatformNotice platform={platform} compact />
         {platformError && (
           <button className="text-link" onClick={refreshPlatform}>
             {t('Retry community information', 'কমিউনিটির তথ্য আবার আনুন')}
@@ -125,17 +125,12 @@ export function Home({
             {t('Loading community rules…', 'কমিউনিটির নিয়ম লোড হচ্ছে…')}
           </p>
         )}
-        <div className="home-live-status" role="status">
-          <span className={`status-dot ${network ? '' : 'muted'}`} />
-          {network
-            ? t('Network available', 'নেটওয়ার্ক সংযুক্ত')
-            : t('You are offline', 'আপনি অফলাইনে আছেন')}
-          {' · '}
-          {t(
-            'Matches are real guests; waiting may be needed.',
-            'আলাপসঙ্গী সত্যিকারের অতিথি; অপেক্ষা করতে হতে পারে।',
-          )}
-        </div>
+        {!network && (
+          <div className="home-live-status" role="status">
+            <span className="status-dot muted" />
+            {t('You are offline', 'আপনি অফলাইনে আছেন')}
+          </div>
+        )}
       </section>
       <p className="landing-photo-credit">
         <span>
@@ -184,8 +179,8 @@ export function Home({
         </select>
         <p className="form-note">
           {t(
-            'A shared-interest preference, not verified location. Search widens if needed. Kept only in live session memory.',
-            'এটি মিলের পছন্দ, যাচাই করা অবস্থান নয়। প্রয়োজনে অন্যদেরও খোঁজা হবে। শুধু চলতি সেশনের মেমরিতে থাকে।',
+            'Optional preference, not verified location.',
+            'ঐচ্ছিক পছন্দ, যাচাই করা অবস্থান নয়।',
           )}
         </p>
       </div>

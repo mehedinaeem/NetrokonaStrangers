@@ -4,17 +4,19 @@ export type GuestPreferences = {
   confirmNext: boolean;
 };
 export const defaultGuestPreferences: GuestPreferences = {
-  sound: false,
-  notifications: false,
+  sound: true,
+  notifications: true,
   confirmNext: true,
 };
 export function parseGuestPreferences(raw: string | null): GuestPreferences {
   try {
     const value = JSON.parse(raw ?? 'null');
     return {
-      sound: value?.sound === true,
-      notifications: value?.notifications === true,
-      confirmNext: value?.confirmNext !== false,
+      sound: typeof value?.sound === 'boolean' ? value.sound : true,
+      notifications:
+        typeof value?.notifications === 'boolean' ? value.notifications : true,
+      confirmNext:
+        typeof value?.confirmNext === 'boolean' ? value.confirmNext : true,
     };
   } catch {
     return { ...defaultGuestPreferences };

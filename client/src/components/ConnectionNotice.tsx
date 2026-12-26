@@ -19,8 +19,8 @@ export function ConnectionNotice({
       </strong>
       <p>
         {t(
-          'Your current draft stays only in this tab. We’ll try to restore the same conversation during the brief recovery window. An offline reload cannot restore messages.',
-          'আপনার খসড়া শুধু এই ট্যাবে থাকে। অল্প সময়ের মধ্যে একই আলাপে ফেরার চেষ্টা হবে। অফলাইনে রিলোড করলে বার্তা ফিরবে না।',
+          'Trying to restore your connection. Reloading offline clears messages.',
+          'সংযোগ ফেরানোর চেষ্টা চলছে। অফলাইনে রিলোড করলে বার্তা মুছে যাবে।',
         )}
       </p>
       <button className="button secondary" onClick={retry} disabled={!online}>

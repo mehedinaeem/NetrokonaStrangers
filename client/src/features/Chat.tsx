@@ -572,17 +572,17 @@ export function Chat({
                       )
                     : waiting
                       ? t(
-                          'Looking for a real guest. Shared interests get a short head start, then we widen the search.',
-                          'সত্যিকারের আলাপসঙ্গী খোঁজা হচ্ছে। প্রথমে পছন্দের মিল, তারপর সবার সঙ্গে আলাপের সুযোগ।',
+                          'Finding someone to chat with…',
+                          'আলাপসঙ্গী খোঁজা হচ্ছে…',
                         )
                       : chat.status.reason === 'timeout'
                         ? t(
-                            'No match this time. You can search again whenever you like.',
-                            'এবার কাউকে পাওয়া যায়নি। চাইলে আবার খুঁজতে পারেন।',
+                            'No match this time. Try again anytime.',
+                            'এবার কাউকে পাওয়া যায়নি। আবার চেষ্টা করুন।',
                           )
                         : t(
-                            'Return home and start chatting. Typing becomes available once you are connected with another guest.',
-                            'হোমে ফিরে চ্যাট শুরু করুন। অন্য অতিথির সঙ্গে সংযুক্ত হলে বার্তা লিখতে পারবেন।',
+                            'Return home to start a new chat.',
+                            'নতুন আড্ডা শুরু করতে হোমে ফিরুন।',
                           )}
                 </p>
                 <div className="state-actions">

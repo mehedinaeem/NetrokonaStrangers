@@ -52,10 +52,10 @@ test('optional interests normalize Anything and legacy aliases without accepting
   ])
     assert.equal(matchRequestSchema.safeParse(input).success, false);
 });
-test('only non-sensitive opt-ins are parsed; alerts contain no private conversation data', () => {
+test('only non-sensitive preferences are parsed; alerts contain no private conversation data', () => {
   assert.deepEqual(parseGuestPreferences(null), {
-    sound: false,
-    notifications: false,
+    sound: true,
+    notifications: true,
     confirmNext: true,
   });
   assert.deepEqual(
@@ -64,18 +64,32 @@ test('only non-sensitive opt-ins are parsed; alerts contain no private conversat
   );
   const prefs = parseGuestPreferences(
     JSON.stringify({
-      sound: true,
-      notifications: 'yes',
+      sound: false,
+      notifications: 'no',
       confirmNext: false,
       messages: ['private'],
       cookie: 'secret',
     }),
   );
   assert.deepEqual(prefs, {
-    sound: true,
-    notifications: false,
+    sound: false,
+    notifications: true,
     confirmNext: false,
   });
+  assert.deepEqual(
+    parseGuestPreferences(
+      JSON.stringify({
+        sound: false,
+        notifications: false,
+        confirmNext: false,
+      }),
+    ),
+    {
+      sound: false,
+      notifications: false,
+      confirmNext: false,
+    },
+  );
   assert.ok(!JSON.stringify(prefs).includes('private'));
   for (const language of ['en', 'bn'] as const) {
     const notice = genericNotification('message', language);

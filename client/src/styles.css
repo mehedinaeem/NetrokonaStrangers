@@ -1926,27 +1926,54 @@ input[type='radio'] {
   max-width: 1000px;
   padding-block: 36px;
 }
+.saved-header,
+.saved-transcript-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
 .saved-page h1 {
-  font-size: clamp(28px, 5vw, 46px);
-  margin-block: 12px;
+  font-size: clamp(28px, 5vw, 42px);
+  margin: 0;
 }
 .saved-page section {
-  margin-block: 28px;
+  margin-block: 24px;
 }
-.saved-disclosure,
+.saved-empty {
+  color: var(--muted);
+  margin: 20px 0;
+}
+.saved-empty-block {
+  margin-top: 20px;
+}
 .saved-card,
 .saved-manage,
 .saved-invitation,
-.saved-transcript,
-.saved-delete {
-  padding: 22px;
+.saved-transcript {
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
   min-width: 0;
 }
-.saved-disclosure small {
-  overflow-wrap: anywhere;
+.saved-status {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.saved-more {
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.saved-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 44px;
+  align-content: center;
 }
 .saved-grid {
   display: grid;
@@ -2020,7 +2047,6 @@ input[type='radio'] {
   .saved-nav {
     font-size: 11px;
   }
-  .saved-disclosure,
   .saved-card,
   .saved-transcript {
     padding: 15px;

@@ -118,7 +118,7 @@ export function App() {
           preferences={preferences}
         />
       ) : path === '/saved' ? (
-        <Saved chat={chat} />
+        <Saved chat={chat} onConnect={preferences.activate} />
       ) : path === '/guidelines' || path === '/privacy' || path === '/about' ? (
         <Information
           page={path.slice(1) as 'guidelines' | 'privacy' | 'about'}
@@ -130,6 +130,7 @@ export function App() {
           busy={chat.busy || !chat.ready}
           liveOnline={chat.connected ? chat.online : null}
           onStart={(selected, policyVersion) => {
+            preferences.activate();
             window.location.hash = '/chat';
             void chat.start(selected, policyVersion);
           }}

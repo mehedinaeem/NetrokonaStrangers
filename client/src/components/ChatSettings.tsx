@@ -34,7 +34,11 @@ export function ChatSettings({
         <label>
           <input
             type="checkbox"
-            checked={p.values.notifications && p.permission === 'granted'}
+            checked={
+              p.values.notifications &&
+              p.permission !== 'denied' &&
+              p.permission !== 'unsupported'
+            }
             disabled={p.permission === 'unsupported'}
             onChange={(e) => void p.setNotifications(e.target.checked)}
           />
@@ -42,8 +46,8 @@ export function ChatSettings({
             {t('Browser notifications', 'ব্রাউজার নোটিফিকেশন')}
             <small>
               {t(
-                'Generic alerts only, while this tab is open. No message text or identity on your lock screen.',
-                'শুধু সাধারণ জানান দেওয়া, এই ট্যাব খোলা থাকলে। লক স্ক্রিনে বার্তা বা পরিচয় দেখায় না।',
+                'Generic alerts only, no message text.',
+                'শুধু সাধারণ সতর্কতা, বার্তা দেখায় না।',
               )}
             </small>
           </span>
@@ -80,12 +84,7 @@ export function ChatSettings({
             </small>
           </span>
         </label>
-        <p>
-          {t(
-            'Only these preferences, theme and language are saved on this device. Conversations and interests are not saved.',
-            'এই ডিভাইসে শুধু এই পছন্দ, থিম ও ভাষা থাকে। আলাপ বা আগ্রহ জমা হয় না।',
-          )}
-        </p>
+        <p>{t('Saved only on this device.', 'শুধু এই ডিভাইসে সংরক্ষিত থাকে।')}</p>
         {p.feedback && (
           <p role="status">
             {p.feedback === 'sound-unavailable'
