@@ -2320,3 +2320,17 @@ body:has(.chat-page) .site-footer {
   padding: 6px 12px;
   font-size: 12px;
 }
+
+.retention-notice.retention-disclosure:not([open]) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.retention-disclosure summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  color: var(--green);
+  font-size: 13px;
+  text-align: start;
+}

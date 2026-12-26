@@ -8,6 +8,15 @@ export function RetentionNotice({
   error: boolean;
 }) {
   const t = useCopy();
+  if (policy && !error)
+    return (
+      <details className="retention-notice retention-disclosure">
+        <summary>
+          {t('Before you chat: data & privacy', 'আলাপের আগে: তথ্য ও গোপনীয়তা')}
+        </summary>
+        <p>{t(policy.noticeEn, policy.noticeBn)}</p>
+      </details>
+    );
   return (
     <div className="retention-notice" role={error ? 'alert' : 'note'}>
       <strong>
