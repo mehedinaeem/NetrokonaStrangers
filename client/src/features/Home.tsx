@@ -102,12 +102,13 @@ export function Home({
           <a href="#/guidelines">
             {t('community guidelines', 'কমিউনিটির নিয়ম')}
           </a>
-          {t(
-            ' and accept the current privacy notice below.',
-            ' ও নিচের বর্তমান গোপনীয়তার নোটিশে সম্মত।',
-          )}
+          {t(' and accept the ', ' ও ')}
+          <a href="#/privacy">
+            {t('current privacy notice', 'বর্তমান গোপনীয়তার নোটিশ')}
+          </a>
+          {t('.', ' মেনে নিচ্ছি।')}
         </p>
-        <RetentionNotice policy={policy} error={error} />
+        <RetentionNotice policy={policy} error={error} compact />
         {error && (
           <button className="text-link" onClick={refresh}>
             {t('Retry privacy notice', 'গোপনীয়তার নোটিশ আবার আনুন')}

@@ -3,9 +3,11 @@ import { useCopy } from '../lib/i18n';
 export function RetentionNotice({
   policy,
   error,
+  compact = false,
 }: {
   policy: RetentionPolicy | null;
   error: boolean;
+  compact?: boolean;
 }) {
   const t = useCopy();
   if (policy && !error)
@@ -14,7 +16,19 @@ export function RetentionNotice({
         <summary>
           {t('Before you chat: data & privacy', 'আলাপের আগে: তথ্য ও গোপনীয়তা')}
         </summary>
-        <p>{t(policy.noticeEn, policy.noticeBn)}</p>
+        <p>
+          {compact
+            ? t(
+                'You can chat without sharing your name or identity. No name, account or personal details are required. Your chat partner cannot see your personal identity unless you share it yourself.',
+                'নাম-পরিচয় না জানিয়েই চ্যাট করতে পারবেন। কোনো নাম, অ্যাকাউন্ট বা ব্যক্তিগত তথ্য দেওয়ার প্রয়োজন নেই। আপনি নিজে শেয়ার না করলে চ্যাটসঙ্গী আপনার ব্যক্তিগত পরিচয় দেখতে পান না।',
+              )
+            : t(policy.noticeEn, policy.noticeBn)}
+        </p>
+        {compact && (
+          <a className="text-link" href="#/privacy">
+            {t('Full privacy notice', 'সম্পূর্ণ গোপনীয়তার নোটিশ')}
+          </a>
+        )}
       </details>
     );
   return (
