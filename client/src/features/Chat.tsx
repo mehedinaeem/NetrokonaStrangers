@@ -665,6 +665,7 @@ export function Chat({
                               : value
                             : old,
                         );
+                        setStarters(false);
                         input.current?.focus({ preventScroll: true });
                       }}
                     >
