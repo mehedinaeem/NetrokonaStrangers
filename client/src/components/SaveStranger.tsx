@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
+import { Icon } from './Icon';
 import { useCopy } from '../lib/i18n';
 import { savedRequest, useSavedSession } from '../lib/saved-api';
 export function SaveStranger({
@@ -14,7 +15,13 @@ export function SaveStranger({
   const [open, setOpen] = useState(false),
     [nickname, setNickname] = useState(''),
     [pending, setPending] = useState(false),
-    [feedback, setFeedback] = useState('');
+    [feedback, setFeedback] = useState(''),
+    [notice, setNotice] = useState(false);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(false), 10000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   if (!session?.enabled) return null;
   return (
     <>
@@ -24,11 +31,30 @@ export function SaveStranger({
         aria-label={t('Save stranger', 'আলাপসঙ্গী সংরক্ষণ করুন')}
         onClick={() => {
           setFeedback('');
+          setNotice(false);
           setOpen(true);
         }}
       >
         ♡
       </button>
+      {notice && (
+        <aside className="save-notification">
+          <p role="status" aria-atomic="true">
+            {t(
+              'Saved! Find them in Saved on the homepage. See their online status when you both save each other.',
+              'সংরক্ষিত! হোমপেজের ‘সংরক্ষিত’ তালিকায় পাবেন। দুজনই সংরক্ষণ করলে অনলাইন অবস্থা দেখা যাবে।',
+            )}
+          </p>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('Dismiss notification', 'নোটিফিকেশন বন্ধ করুন')}
+            onClick={() => setNotice(false)}
+          >
+            <Icon name="close" />
+          </button>
+        </aside>
+      )}
       {open && (
         <Dialog
           title={t('Save stranger', 'আলাপসঙ্গী সংরক্ষণ')}
@@ -39,13 +65,28 @@ export function SaveStranger({
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (pending) return;
+              setFeedback('');
               setPending(true);
               void savedRequest('/strangers', session.csrf, {
                 conversationId,
                 nickname,
               })
-                .then(() => setFeedback(t('Saved.', 'সংরক্ষিত হয়েছে।')))
-                .catch((e) => setFeedback(e.message))
+                .then(() => {
+                  setOpen(false);
+                  setNickname('');
+                  setNotice(true);
+                })
+                .catch((error: unknown) =>
+                  setFeedback(
+                    error instanceof Error
+                      ? error.message
+                      : t(
+                          'Could not save. Please try again.',
+                          'সংরক্ষণ হয়নি। আবার চেষ্টা করুন।',
+                        ),
+                  ),
+                )
                 .finally(() => setPending(false));
             }}
           >
@@ -67,7 +108,7 @@ export function SaveStranger({
                 {t('Saved Strangers', 'সংরক্ষিত আলাপসঙ্গী')}
               </a>
             </div>
-            {feedback && <p role="status">{feedback}</p>}
+            {feedback && <p role="alert">{feedback}</p>}
           </form>
         </Dialog>
       )}
