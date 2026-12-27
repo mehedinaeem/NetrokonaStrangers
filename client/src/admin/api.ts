@@ -27,11 +27,13 @@ export async function request<T>(
   path: string,
   csrf?: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch('/api/admin' + path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
     cache: 'no-store',
+    signal,
     headers:
       body === undefined
         ? {}

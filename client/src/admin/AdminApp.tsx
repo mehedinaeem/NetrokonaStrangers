@@ -9,6 +9,7 @@ import {
 import { Brand } from '../components/Brand';
 import { request, AdminError, type Staff, type Row, type Page } from './api';
 import './admin.css';
+import { GuestReviewDialog } from './GuestReviewDialog';
 type Tab =
   | 'overview'
   | 'guests'
@@ -139,6 +140,7 @@ export function AdminApp() {
     [reason, setReason] = useState(reasons[0]!),
     [minutes, setMinutes] = useState(60),
     [pending, setPending] = useState(false);
+  const [guestReviewId, setGuestReviewId] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState('');
   const queryKey = JSON.stringify([
     staff?.id,
@@ -170,6 +172,7 @@ export function AdminApp() {
     setStaff(null);
     setData(null);
     setResult(null);
+    setGuestReviewId(null);
     setSelected(null);
     setContent(null);
     setSettings(null);
@@ -232,6 +235,7 @@ export function AdminApp() {
       setEvidence(null);
       setCaseContext(null);
       setNoteDraft('');
+      setGuestReviewId(null);
       setSelected(null);
       setContent(null);
     };
@@ -306,6 +310,7 @@ export function AdminApp() {
     setEvidence(null);
     setCaseContext(null);
     setNoteDraft('');
+    setGuestReviewId(null);
     setSelected(null);
     setContent(null);
     setPurpose(false);
@@ -440,6 +445,7 @@ export function AdminApp() {
     }, 60000);
     const hidden = () => {
       if (document.hidden) {
+        setGuestReviewId(null);
         contentGeneration.current++;
         setContent(null);
         setEvidence(null);
@@ -768,6 +774,7 @@ export function AdminApp() {
             <div
               className="staff-table-wrap"
               tabIndex={0}
+              role="region"
               aria-label={`${tab} records`}
             >
               <table className="staff-table">
@@ -780,7 +787,9 @@ export function AdminApp() {
                         </th>
                       ))}
                     {['reports', 'guests', 'bans'].includes(tab) && (
-                      <th scope="col">Actions</th>
+                      <th scope="col" className="staff-row-actions">
+                        Actions
+                      </th>
                     )}
                   </tr>
                 </thead>
@@ -798,10 +807,20 @@ export function AdminApp() {
                         </td>
                       ))}
                       {['reports', 'guests', 'bans'].includes(tab) && (
-                        <td>
+                        <td className="staff-row-actions">
                           <button
-                            className="text-link"
+                            type="button"
+                            className="text-link staff-review-trigger"
+                            data-review-id={String(row.id)}
+                            aria-label={`Review ${tab === 'guests' ? 'guest' : 'record'} ${row.id}`}
+                            aria-haspopup={
+                              tab === 'guests' ? 'dialog' : undefined
+                            }
                             onClick={() => {
+                              if (tab === 'guests') {
+                                setGuestReviewId(String(row.id));
+                                return;
+                              }
                               contentGeneration.current++;
                               setEvidence(null);
                               setCaseContext(null);
@@ -841,7 +860,17 @@ export function AdminApp() {
             </div>
           </>
         )}
-        {selected && ['reports', 'guests', 'bans'].includes(tab) && (
+        {guestReviewId && (
+          <GuestReviewDialog
+            key={staff.id + guestReviewId}
+            guestId={guestReviewId}
+            staff={staff}
+            onClose={() => setGuestReviewId(null)}
+            onUpdated={() => setRevision((current) => current + 1)}
+            onUnauthorized={fail}
+          />
+        )}
+        {selected && ['reports', 'bans'].includes(tab) && (
           <section
             className="staff-panel staff-review"
             aria-label="Review selected record"
@@ -856,6 +885,7 @@ export function AdminApp() {
                   setEvidence(null);
                   setCaseContext(null);
                   setNoteDraft('');
+                  setGuestReviewId(null);
                   setSelected(null);
                   setContent(null);
                 }}
@@ -969,46 +999,17 @@ export function AdminApp() {
                         ))}
                       </select>
                     </label>
-                    {tab === 'guests' ? (
-                      <>
-                        <label>
-                          Restriction
-                          <select
-                            value={minutes}
-                            onChange={(e) => setMinutes(Number(e.target.value))}
-                          >
-                            <option value={15}>15 minutes</option>
-                            <option value={60}>1 hour</option>
-                            <option value={1440}>24 hours</option>
-                            <option value={10080}>7 days</option>
-                          </select>
-                        </label>
-                        <button
-                          disabled={pending}
-                          onClick={() =>
-                            void action('/bans', {
-                              guestId: selected.id,
-                              minutes,
-                              reason,
-                            })
-                          }
-                        >
-                          Restrict session
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        disabled={pending || Boolean(selected.revoked_at)}
-                        onClick={() =>
-                          void action('/bans/revoke', {
-                            id: selected.id,
-                            reason,
-                          })
-                        }
-                      >
-                        Revoke ban
-                      </button>
-                    )}
+                    <button
+                      disabled={pending || Boolean(selected.revoked_at)}
+                      onClick={() =>
+                        void action('/bans/revoke', {
+                          id: selected.id,
+                          reason,
+                        })
+                      }
+                    >
+                      Revoke ban
+                    </button>
                   </>
                 )}
               </div>

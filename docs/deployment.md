@@ -12,7 +12,7 @@ A successful verified `main` commit can deploy through Heroku's source-upload an
 
 ## Run the same checks before pushing
 
-Use Node 22 and a disposable local PostgreSQL database, preferably PostgreSQL 16 to match CI. The integration suite truncates its application tables; never supply a production database. Create the database and restricted role using `scripts/ci/database-role.sql` on a dedicated local instance. The test role must have `NOSUPERUSER NOBYPASSRLS`; the tests enforce both.
+Use Node 22, installed Chrome/Chromium (or set `CHROME_BIN`), and a disposable local PostgreSQL database, preferably PostgreSQL 16 to match CI. The integration suite truncates its application tables; never supply a production database. Create the database and restricted role using `scripts/ci/database-role.sql` on a dedicated local instance. The test role must have `NOSUPERUSER NOBYPASSRLS`; the tests enforce both.
 
 ```sh
 export TEST_DATABASE_URL='postgresql://netrokona_ci:ci-local-only@127.0.0.1:5432/nazrul_integration'
@@ -23,6 +23,8 @@ git config core.hooksPath .githooks
 `check:ci` installs the lockfile with `npm ci`, then runs lint, type checking, unit tests, the production build, formatting, real PostgreSQL integration tests, development proxy and production deployment smoke tests. It also installs and prunes a temporary runtime copy with `npm prune --omit=dev` and verifies its compiled runtime, preserving the checkout's development tools. Each command has a 15-minute timeout, matching the quality job. It stops on any failure, refuses missing/nonlocal/incorrectly named test database URLs, never prints credentials, removes its temporary runtime copy, and never deploys or changes production configuration.
 
 The checked-in pre-push hook runs this same command and blocks pushes when a check fails or the test database is unavailable. Keep `TEST_DATABASE_URL` set to the disposable local instance when pushing. Hooks are local Git configuration: enable the hook in each new clone using the command above. Do not bypass it or weaken CI assertions to force a deployment.
+
+The unit test command also runs real admin Review interactions in headless Chrome: mobile taps, metadata loading/errors, close/Escape, stale responses, role-based actions and authentication expiry. Test-only staff responses are mocked in the browser; the separate PostgreSQL tests verify real server authorization and audit enforcement. Browser fixtures live under `tests/fixtures/` and are excluded from the production frontend entry. No paid browser service or browser automation package is required.
 
 Privacy notices must describe the actual configured storage mode in English and Bengali. Keep long notices collapsed in the UI rather than deleting server disclosures. Their complete text contributes to the consent version, so notice changes require fresh consent.
 
