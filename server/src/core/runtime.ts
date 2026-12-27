@@ -19,6 +19,15 @@ import { Matchmaking } from '../modules/matchmaking/service.js';
 import { Chat } from '../modules/chat/service.js';
 import { Moderation } from '../modules/moderation/service.js';
 import { Analytics } from '../modules/analytics/service.js';
+import {
+  GeoResolver,
+  geoEntries,
+  unknownGeo,
+  type GeoDimensionEntry,
+  type GeoLookup,
+} from '../modules/analytics/geo.js';
+import type { GeoBatchItem } from '../modules/analytics/store.js';
+import { dayAt } from '../modules/analytics/metrics.js';
 import { RateLimiter } from './rate-limit.js';
 import { AppError } from './errors.js';
 import { logger, type Logger } from './logger.js';
@@ -43,12 +52,19 @@ export class Runtime {
   readonly chat: Chat;
   readonly moderation: Moderation;
   readonly analytics = new Analytics();
+  readonly geo: GeoResolver;
   readonly limiter: RateLimiter;
   private countTimer?: ReturnType<typeof setTimeout>;
   private pendingCounts = new Map<
     string,
     { at: Date; delta: import('../modules/analytics/metrics.js').Delta }
   >();
+  private pendingGeo = new Map<
+    string,
+    { at: Date; items: Map<string, GeoBatchItem> }
+  >();
+  // Ephemeral coarse location labels in process memory only; never persisted per guest or containing raw IPs.
+  private guestGeo = new Map<string, GeoLookup>();
   droppedAnalyticsBatches = 0;
   private recentPairs = new Map<
     string,
@@ -69,6 +85,7 @@ export class Runtime {
     readonly persistence?: Persistence,
   ) {
     this.sessions = new GuestSessions(env, now);
+    this.geo = new GeoResolver(env.GEOIP_DB_PATH);
     if (persistence && env.SAVED_STRANGERS_ENABLED === 'true') {
       this.saved = new SavedService(this);
       persistence.afterMaintenance = () => this.saved!.initialize();
@@ -84,6 +101,7 @@ export class Runtime {
         );
       const first = this.saved?.bindings.get(room.members[0]),
         second = this.saved?.bindings.get(room.members[1]);
+      this.countConversationGeo(room.members);
       if (persistence)
         persistence.event(async () => {
           await persistence.repository.startChat(room, retain);
@@ -174,9 +192,82 @@ export class Runtime {
     this.matchmaking.onAttempt = () => this.count({ match_attempts: 1 });
     this.matchmaking.onUnsuccessful = () => this.count({ failed_matches: 1 });
   }
+  observeGuestGeo(guestId: string, rawIp: string) {
+    if (
+      !this.guestGeo.has(guestId) &&
+      this.guestGeo.size >= this.env.MAX_SESSIONS
+    )
+      return;
+    this.guestGeo.set(guestId, this.geo.lookup(rawIp));
+  }
+  countGeo(geo: GeoLookup, kind: 'visits' | 'conversations') {
+    if (!this.persistence || this.closing) return;
+    this.count({
+      [kind === 'visits'
+        ? `geo_${geo.scope}_visits`
+        : `geo_${geo.scope}_conversations`]: 1,
+    });
+    this.batchGeoEntries(geoEntries(geo), kind);
+  }
+  private countConversationGeo(members: readonly [string, string]) {
+    if (!this.persistence || this.closing) return;
+    const locations = members.map(
+      (id) => this.guestGeo.get(id) ?? unknownGeo(),
+    );
+    const scopes = new Set(locations.map((loc) => loc.scope));
+    const scopeDelta: import('../modules/analytics/metrics.js').Delta = {};
+    for (const scope of scopes) {
+      const key = `geo_${scope}_conversations` as const;
+      scopeDelta[key] = (scopeDelta[key] ?? 0) + 1;
+    }
+    this.count(scopeDelta);
+    const seen = new Map<string, GeoDimensionEntry>();
+    for (const loc of locations)
+      for (const entry of geoEntries(loc))
+        seen.set(
+          `${entry.dimension}:${entry.countryCode}:${entry.label}`,
+          entry,
+        );
+    this.batchGeoEntries([...seen.values()], 'conversations');
+  }
+  private batchGeoEntries(
+    entries: GeoDimensionEntry[],
+    kind: 'visits' | 'conversations',
+  ) {
+    if (!this.persistence || this.closing || !entries.length) return;
+    const at = new Date(this.now());
+    const day = dayAt(at.getTime());
+    let batch = this.pendingGeo.get(day);
+    if (!batch) {
+      if (this.pendingGeo.size >= 2) this.flushCounts();
+      batch = { at, items: new Map() };
+      this.pendingGeo.set(day, batch);
+    }
+    for (const entry of entries) {
+      const key = `${entry.dimension}:${entry.countryCode}:${entry.label}`;
+      const existing = batch.items.get(key);
+      if (existing) {
+        existing[kind] = Math.min(Number.MAX_SAFE_INTEGER, existing[kind] + 1);
+      } else if (batch.items.size < 500) {
+        batch.items.set(key, {
+          ...entry,
+          visits: kind === 'visits' ? 1 : 0,
+          conversations: kind === 'conversations' ? 1 : 0,
+        });
+      }
+    }
+    if (batch.items.size >= 500) {
+      this.flushCounts();
+      return;
+    }
+    if (!this.countTimer) {
+      this.countTimer = setTimeout(() => this.flushCounts(), 5000);
+      this.countTimer.unref();
+    }
+  }
   count(delta: import('../modules/analytics/metrics.js').Delta) {
     if (!this.persistence || this.closing) return;
-    const at = new Date();
+    const at = new Date(this.now());
     const hour = at.toISOString().slice(0, 13);
     let batch = this.pendingCounts.get(hour);
     if (!batch) {
@@ -207,6 +298,17 @@ export class Runtime {
         this.log('error', 'aggregate_batch_not_committed');
       });
     this.pendingCounts.clear();
+    for (const batch of this.pendingGeo.values()) {
+      const items = [...batch.items.values()];
+      if (!items.length) continue;
+      void this.persistence!.run(() =>
+        this.persistence!.repository.countGeo(items, batch.at),
+      ).catch(() => {
+        this.droppedAnalyticsBatches++;
+        this.log('error', 'aggregate_geo_batch_not_committed');
+      });
+    }
+    this.pendingGeo.clear();
   }
   attach(io: AppIO) {
     this.io = io;
@@ -592,6 +694,7 @@ export class Runtime {
             : 'left',
       );
     if (reason !== 'renewed') {
+      this.guestGeo.delete(id);
       this.saved?.forget(id);
       this.moderation.remove(id);
       this.recentPairs.delete(id);
@@ -643,6 +746,7 @@ export class Runtime {
     return {
       online: this.presence.count,
       activeConversations: rooms.size,
+      longestActiveSeconds: this.chat.longestActiveSeconds(),
       waiting: this.matchmaking.queueSize,
       peakConcurrency: this.analytics.details().peakConcurrency,
       processSince: this.analytics.since,
@@ -672,6 +776,7 @@ export class Runtime {
     if (this.timer) clearInterval(this.timer);
     if (this.presenceTimer) clearTimeout(this.presenceTimer);
     this.sessions.clear();
+    this.guestGeo.clear();
     this.recentPairs.clear();
     this.matchmaking.clear();
     this.moderation.clear();

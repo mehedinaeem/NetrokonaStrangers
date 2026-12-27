@@ -1,4 +1,9 @@
-import { deviceCategory } from './modules/analytics/metrics.js';
+import {
+  browserCategory,
+  deviceCategory,
+  osCategory,
+} from './modules/analytics/metrics.js';
+import { clientMetricsSchema } from '@nazrul-stranger/shared';
 import { savedRouter } from './modules/saved/router.js';
 import { retentionPolicy } from './db/policy.js';
 import express from 'express';
@@ -52,12 +57,21 @@ export function createApp(env: Environment, runtime: Runtime) {
       !/prefetch/i.test(
         String(req.headers['sec-purpose'] ?? req.headers.purpose ?? ''),
       );
-    const device = visit
-      ? deviceCategory(req.headers['user-agent'] ?? '')
-      : undefined;
+    const agent = req.headers['user-agent'] ?? '';
+    const device = visit ? deviceCategory(agent) : undefined;
+    const os = visit ? osCategory(agent) : undefined;
+    const browser = visit ? browserCategory(agent) : undefined;
+    const geo = visit ? runtime.geo.lookup(remoteAddress(req, env)) : undefined;
     res.once('finish', () => {
-      if (visit && device && res.statusCode === 200)
-        runtime.count({ visits: 1, [device + '_visits']: 1 });
+      if (visit && device && os && browser && res.statusCode === 200) {
+        runtime.count({
+          visits: 1,
+          [device + '_visits']: 1,
+          ['os_' + os]: 1,
+          ['browser_' + browser]: 1,
+        });
+        if (geo) runtime.countGeo(geo, 'visits');
+      }
     });
     res.on('finish', () =>
       runtime.log('info', 'http_request', {
@@ -132,6 +146,18 @@ export function createApp(env: Environment, runtime: Runtime) {
     }
     next();
   });
+  app.post('/api/metrics/client', (req, res, next) => {
+    const key = runtime.limiter.addressKey(remoteAddress(req, env));
+    if (!runtime.limiter.allow(`client-metrics:${key}`, 10))
+      return next(new AppError(429, 'RATE_LIMITED'));
+    const parsed = clientMetricsSchema.safeParse(req.body);
+    if (!parsed.success) return next(new AppError(400, 'INVALID_INPUT'));
+    runtime.count({
+      [`screen_${parsed.data.screen}`]: 1,
+      [`mode_${parsed.data.displayMode}`]: 1,
+    });
+    res.status(204).end();
+  });
   app.use('/api/saved', savedRouter(runtime));
   app.get('/api/platform', (_req, res) => res.json(runtime.publicPlatform()));
   app.use('/api/guest', (req, _res, next) => {
@@ -168,6 +194,7 @@ export function createApp(env: Environment, runtime: Runtime) {
       runtime.persistence,
       (id, room) => runtime.leaveGuest(id, room),
       runtime.saved,
+      (id, ip) => runtime.observeGuestGeo(id, ip),
     ),
   );
   app.get('/api/presence/stream', (req, res, next) => {

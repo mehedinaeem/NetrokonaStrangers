@@ -24,6 +24,7 @@ export function guestRouter(
   persistence?: Persistence,
   endConversation?: (id: string, conversationId?: string) => void,
   saved?: SavedService,
+  observeGeo?: (id: string, ip: string) => void,
 ) {
   const router = Router();
   const options = {
@@ -124,6 +125,7 @@ export function guestRouter(
     persistence?.assertAvailable();
     if (sessions.readToken(req.headers.cookie)) {
       const session = sessions.fromCookie(req.headers.cookie);
+      observeGeo?.(session.id, remoteAddress(req, env));
       await bindSaved(req, res, session);
       res.json(details(session));
       return;
@@ -154,6 +156,7 @@ export function guestRouter(
       sessions.remove(session.id, 'revoked');
       throw error;
     }
+    observeGeo?.(session.id, remoteAddress(req, env));
     cookie(res, token, session);
     res.status(201).json(details(session));
   });

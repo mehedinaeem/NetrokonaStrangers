@@ -119,6 +119,16 @@ export class Chat {
   deliveryCount(id: string, conversationId: string) {
     return this.room(id, conversationId).deliveredCount;
   }
+  longestActiveSeconds() {
+    let longest: number | null = null;
+    const now = this.now();
+    for (const [id, room] of this.conversations) {
+      if (id !== room.members[0]) continue;
+      const elapsed = Math.max(0, Math.floor((now - room.startedAt) / 1000));
+      longest = longest === null ? elapsed : Math.max(longest, elapsed);
+    }
+    return longest;
+  }
   setTyping(id: string, conversationId: string, typing: boolean, ttl: number) {
     const room = this.room(id, conversationId);
     if (typing) room.typing.set(id, this.now() + ttl);

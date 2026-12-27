@@ -1,5 +1,6 @@
 import {
   addCounts,
+  addGeoCounts,
   cleanupCounts,
 } from '../server/src/modules/analytics/store.js';
 import {
@@ -79,7 +80,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE analytics_buckets,saved_identities,messages,reports,blocked_sessions,bans,admin_sessions,audit_logs,chat_sessions,guest_sessions,admins,daily_analytics,settings CASCADE`,
+    sql`TRUNCATE analytics_geo,analytics_buckets,saved_identities,messages,reports,blocked_sessions,bans,admin_sessions,audit_logs,chat_sessions,guest_sessions,admins,daily_analytics,settings CASCADE`,
   );
 });
 after(async () => {
@@ -1994,6 +1995,9 @@ test('aggregate counters deduplicate retries and receipts, survive metadata dele
   assert.equal(life?.read_messages, 0);
   assert.equal(life?.successful_conversations, 1);
   assert.equal(life?.duration_seconds, 12);
+  assert.equal(life?.longest_duration_seconds, 12);
+  assert.equal(life?.max_conversation_messages, 1);
+  assert.equal(life?.dur_under_30s, 1);
   await assert.rejects(() =>
     db
       .update(s.chatSessions)
@@ -2095,9 +2099,78 @@ test('analytics API requires staff auth, validates dates, exports aggregates and
       visits: 4,
       mobile_visits: 3,
       desktop_visits: 1,
+      os_android: 3,
+      os_windows: 1,
+      browser_facebook: 1,
+      browser_messenger: 1,
+      browser_chrome: 2,
+      screen_small: 2,
+      screen_desktop: 2,
+      mode_pwa: 1,
+      mode_browser: 3,
+      geo_domestic_visits: 3,
+      geo_international_visits: 1,
+      geo_domestic_conversations: 1,
       accepted_messages: 5,
       delivered_messages: 2,
+      duration_seconds: 390,
+      duration_samples: 2,
+      dur_1_5m: 1,
+      dur_5_15m: 1,
     });
+    await db.transaction((tx) =>
+      addCounts(
+        tx,
+        new Date(),
+        {},
+        { longestDurationSeconds: 320, maxConversationMessages: 14 },
+      ),
+    );
+    await db.transaction((tx) =>
+      addGeoCounts(tx, new Date(), [
+        {
+          dimension: 'country',
+          countryCode: 'BD',
+          label: 'Bangladesh',
+          visits: 3,
+          conversations: 1,
+        },
+        {
+          dimension: 'bd_district',
+          countryCode: 'BD',
+          label: 'Netrokona',
+          visits: 2,
+          conversations: 1,
+        },
+        {
+          dimension: 'bd_district',
+          countryCode: 'BD',
+          label: 'Uncertain / Unresolved',
+          visits: 1,
+          conversations: 0,
+        },
+        {
+          dimension: 'country',
+          countryCode: 'US',
+          label: 'United States',
+          visits: 1,
+          conversations: 0,
+        },
+      ]),
+    );
+    await assert.rejects(() =>
+      db.transaction((tx) =>
+        addGeoCounts(tx, new Date(), [
+          {
+            dimension: 'country',
+            countryCode: 'INVALID',
+            label: 'Bad',
+            visits: 1,
+            conversations: 0,
+          },
+        ]),
+      ),
+    );
     const auditor = await f.login('auditor');
     const response = await f.request(
       '/analytics?range=today',
@@ -2110,6 +2183,29 @@ test('analytics API requires staff auth, validates dates, exports aggregates and
     assert.equal(data.timezone, 'Asia/Dhaka');
     assert.equal(data.totals.counts.visits, 4);
     assert.equal(data.periods.lifetime.counts.accepted_messages, 5);
+    assert.equal(data.conversations.longestByPeriod.today, 320);
+    assert.equal(data.conversations.longestByPeriod.lifetime, 320);
+    assert.equal(data.conversations.maxMessages, 14);
+    assert.equal(data.conversations.medianMethod, 'histogram');
+    assert.ok(data.conversations.medianSeconds >= 60);
+    assert.equal(data.geography.split.domesticVisits, 3);
+    assert.equal(data.geography.split.internationalVisits, 1);
+    assert.equal(data.geography.bdDistricts[0].label, 'Netrokona');
+    assert.equal(
+      data.geography.bdDistricts.find(
+        (d: { label: string }) => d.label === 'Uncertain / Unresolved',
+      )?.uncertain,
+      true,
+    );
+    assert.equal(
+      data.devices.browsers.find((b: { key: string }) => b.key === 'messenger')
+        ?.count,
+      1,
+    );
+    assert.equal(
+      data.devices.modes.find((m: { key: string }) => m.key === 'pwa')?.count,
+      1,
+    );
     assert.equal(data.capabilities.read, false);
     assert.equal(data.capabilities.returning, false);
     assert.equal(data.coverage.complete, false);

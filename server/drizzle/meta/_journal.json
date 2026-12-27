@@ -78,6 +78,13 @@
       "when": 1798353716927,
       "tag": "0010_platform_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798356641777,
+      "tag": "0011_advanced_analytics",
+      "breakpoints": true
     }
   ]
 }

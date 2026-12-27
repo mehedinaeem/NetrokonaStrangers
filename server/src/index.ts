@@ -31,6 +31,7 @@ async function main() {
     );
   }
   const runtime = new Runtime(env, logger, Date.now, persistence);
+  await runtime.geo.load();
   if (persistence) await runtime.administration.load();
   await runtime.saved?.initialize();
   const server = createServer(createApp(env, runtime));

@@ -70,6 +70,16 @@ test('both languages disclose configured retention, reporting and anonymity limi
       /not absolute anonymity or end-to-end encryption/,
     );
     assert.match(policy.noticeBn, /সম্পূর্ণ অজ্ঞাত.*এন্ড-টু-এন্ড/);
+    assert.match(
+      policy.noticeEn,
+      /approximate IP-derived country, region, city and Bangladesh district counts.*without storing raw IP addresses or GPS coordinates/,
+    );
+    assert.match(
+      policy.noticeEn,
+      /coarse device, OS, browser, screen-size and PWA-mode categories without device fingerprinting/,
+    );
+    assert.match(policy.noticeBn, /আনুমানিক দেশ, অঞ্চল, শহর ও বাংলাদেশের জেলার/);
+    assert.match(policy.noticeBn, /ফিঙ্গারপ্রিন্টিং ছাড়া/);
     if (index >= 2) {
       assert.match(
         policy.noticeEn,

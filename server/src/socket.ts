@@ -143,6 +143,10 @@ export function createSocketServer(
   runtime.attach(io);
   io.on('connection', (socket) => {
     try {
+      runtime.observeGuestGeo(
+        socket.data.guestId,
+        remoteAddress(socket.request, env),
+      );
       runtime.connected(socket);
     } catch {
       socket.disconnect(true);

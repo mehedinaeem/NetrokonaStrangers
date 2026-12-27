@@ -235,4 +235,9 @@ export const privacyResponseSchema = z.strictObject({
   operatorEmail: z.email().max(254).nullable(),
 });
 export type PublicPrivacy = z.infer<typeof privacyResponseSchema>;
+export const clientMetricsSchema = z.strictObject({
+  screen: z.enum(['small', 'medium', 'large', 'desktop', 'wide']),
+  displayMode: z.enum(['pwa', 'browser']),
+});
+export type ClientMetrics = z.infer<typeof clientMetricsSchema>;
 export * from './saved.js';

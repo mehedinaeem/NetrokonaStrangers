@@ -52,6 +52,7 @@ const environmentSchema = z.object({
   REPORT_RETENTION_DAYS: integer(1, 30, 7),
   AUDIT_RETENTION_DAYS: integer(7, 365, 90),
   ANALYTICS_RETENTION_DAYS: integer(1, 365, 90),
+  GEOIP_DB_PATH: z.string().min(1).max(512).optional(),
   DB_CLEANUP_INTERVAL_SECONDS: integer(10, 3600, 60),
   DB_MAX_ROWS_PER_TABLE: integer(1, 100000, 100000),
   DB_MAX_MESSAGE_ROWS: integer(1, 10000, 10000),

@@ -1,5 +1,10 @@
-import { addCounts, cleanupCounts } from '../modules/analytics/store.js';
-import type { Delta } from '../modules/analytics/metrics.js';
+import {
+  addCounts,
+  addGeoCounts,
+  cleanupCounts,
+  type GeoBatchItem,
+} from '../modules/analytics/store.js';
+import { durationBin, type Delta } from '../modules/analytics/metrics.js';
 import { reportSeverity } from '../modules/moderation/service.js';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
@@ -195,12 +200,21 @@ export class Repository {
         });
       if (changed.length) {
         await this.aggregate(tx, new Date(at), 'duration_seconds', duration);
-        await addCounts(tx, new Date(at), {
-          conversations_ended: 1,
-          successful_conversations: changed[0]!.messages > 0 ? 1 : 0,
-          duration_seconds: duration,
-          duration_samples: 1,
-        });
+        await addCounts(
+          tx,
+          new Date(at),
+          {
+            conversations_ended: 1,
+            successful_conversations: changed[0]!.messages > 0 ? 1 : 0,
+            duration_seconds: duration,
+            duration_samples: 1,
+            [durationBin(duration)]: 1,
+          },
+          {
+            longestDurationSeconds: Math.min(8640000, duration),
+            maxConversationMessages: Math.min(100000, changed[0]!.messages),
+          },
+        );
       }
     });
   }
@@ -269,7 +283,12 @@ export class Repository {
         sql`UPDATE guest_sessions SET message_count=message_count+1,last_active_at=${new Date(data.sentAt)} WHERE id=${data.sender}`,
       );
       await this.aggregate(tx, new Date(data.sentAt), 'message_count');
-      await addCounts(tx, new Date(data.sentAt), { accepted_messages: 1 });
+      await addCounts(
+        tx,
+        new Date(data.sentAt),
+        { accepted_messages: 1 },
+        { maxConversationMessages: Math.min(100000, data.sequence) },
+      );
     });
   }
   async report(
@@ -740,6 +759,9 @@ export class Repository {
   }
   async count(delta: Delta, at = new Date()) {
     await this.db.transaction((tx) => addCounts(tx, at, delta));
+  }
+  async countGeo(items: GeoBatchItem[], at = new Date()) {
+    await this.db.transaction((tx) => addGeoCounts(tx, at, items));
   }
   async delivery(conversationId: string, count: number) {
     if (!Number.isSafeInteger(count) || count < 0)

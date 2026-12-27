@@ -795,9 +795,40 @@ html[data-theme='dark'] .staff-table th.staff-row-actions {
   margin: 22px 0;
   font-size: 0.8rem;
 }
-.analytics-device meter {
+.analytics-device meter,
+.analytics-bar-row meter {
   width: 100%;
   accent-color: #174c3c;
+}
+.analytics-bar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 130px) minmax(0, 1fr) minmax(72px, auto);
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+  font-size: 0.8rem;
+}
+.analytics-bar-row span {
+  overflow-wrap: anywhere;
+}
+.analytics-bar-row strong {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.analytics-bar-row strong small {
+  font-weight: 400;
+  font-size: 0.72rem;
+}
+.analytics-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--staff-surface, #e7efe4);
+  border: 1px solid var(--staff-border, #bdcbbf);
+  font-size: 0.68rem;
+  font-weight: 600;
 }
 .analytics-health {
   padding: 14px 18px;
@@ -839,6 +870,11 @@ html[data-theme='dark'] .staff-table th.staff-row-actions {
   }
   .analytics-chart {
     padding: 16px 12px;
+  }
+  .analytics-bar-row {
+    grid-template-columns: minmax(76px, 105px) minmax(0, 1fr) auto;
+    gap: 8px;
+    font-size: 0.74rem;
   }
   .analytics-controls {
     padding: 12px;

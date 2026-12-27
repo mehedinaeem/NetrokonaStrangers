@@ -4,7 +4,17 @@ type Counts = Record<string, number>;
 type Summary = {
   counts: Counts | null;
   peak: number | null;
+  longestDurationSeconds?: number | null;
+  maxConversationMessages?: number | null;
   complete: boolean;
+};
+type BreakdownItem = { key: string; label: string; count: number };
+type GeoRow = {
+  countryCode: string;
+  label: string;
+  visits: number;
+  conversations: number;
+  uncertain: boolean;
 };
 type Dashboard = {
   timezone: string;
@@ -24,11 +34,17 @@ type Dashboard = {
       sessions: number;
     };
   };
-  capabilities: { read: boolean; returning: boolean };
+  capabilities: {
+    read: boolean;
+    returning: boolean;
+    geo?: boolean;
+    geoSource?: string;
+  };
   live: {
     online: number;
     waiting: number;
     activeConversations: number;
+    longestActiveSeconds?: number | null;
     peakConcurrency: number;
     open_reports: number;
     active_restrictions: number;
@@ -37,13 +53,85 @@ type Dashboard = {
   totals: Summary;
   periods: Record<string, Summary>;
   series: (Counts & { bucket: string })[];
+  conversations?: {
+    longestActiveSeconds: number | null;
+    longestDurationSeconds: number | null;
+    maxMessages: number | null;
+    totalDurationSeconds: number | null;
+    averageSeconds: number | null;
+    medianSeconds: number | null;
+    medianMethod: 'exact' | 'histogram' | null;
+    longestByPeriod: Record<string, number | null>;
+    maxMessagesByPeriod: Record<string, number | null>;
+    durationDistribution: BreakdownItem[];
+    peakHours: {
+      hours: {
+        hour: number;
+        conversations: number;
+        messages: number;
+        visits: number;
+      }[];
+      top: {
+        hour: number;
+        conversations: number;
+        messages: number;
+        visits: number;
+      }[];
+      window: string;
+    };
+    busiestDays: {
+      byWeekday: {
+        day: string;
+        index: number;
+        conversations: number;
+        messages: number;
+        visits: number;
+      }[];
+      topDates: {
+        date: string;
+        conversations: number;
+        messages: number;
+        longestDurationSeconds: number;
+        maxMessages: number;
+      }[];
+      weekdayWindow: string;
+    };
+  };
+  geography?: {
+    available: boolean;
+    source: string;
+    split: {
+      domesticVisits: number;
+      internationalVisits: number;
+      unknownVisits: number;
+      domesticConversations: number;
+      internationalConversations: number;
+      unknownConversations: number;
+    } | null;
+    countries: GeoRow[];
+    regions: GeoRow[];
+    cities: GeoRow[];
+    bdDistricts: GeoRow[];
+  };
+  devices?: {
+    categories: BreakdownItem[];
+    os: BreakdownItem[];
+    browsers: BreakdownItem[];
+    screens: BreakdownItem[];
+    modes: BreakdownItem[];
+  };
   moderation: {
     reason: string;
     severity: string;
     status: string;
     count: number;
   }[];
-  averages: { conversationSeconds: number | null; waitSeconds: number | null };
+  averages: {
+    conversationSeconds: number | null;
+    medianConversationSeconds?: number | null;
+    medianMethod?: 'exact' | 'histogram' | null;
+    waitSeconds: number | null;
+  };
   server: {
     uptimeSeconds: number;
     rssBytes: number;
@@ -66,6 +154,18 @@ const number = (value: number | null | undefined) =>
     : new Intl.NumberFormat('en-BD', { maximumFractionDigits: 1 }).format(
         value,
       );
+const duration = (seconds: number | null | undefined) => {
+  if (seconds === null || seconds === undefined) return '—';
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total}s`;
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+};
+const hourLabel = (hour: number) =>
+  `${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00`;
 const time = (value: string) =>
   new Date(value).toLocaleString('en-BD', {
     timeZone: 'Asia/Dhaka',
@@ -77,21 +177,115 @@ function Kpi({
   value,
   note,
   unit = '',
+  formatted,
 }: {
   label: string;
-  value: number | null | undefined;
+  value?: number | null;
   note: string;
   unit?: string;
+  formatted?: string;
 }) {
   return (
     <article className="analytics-kpi">
       <span>{label}</span>
       <strong>
-        {number(value)}
-        {value !== null && value !== undefined && unit && <small>{unit}</small>}
+        {formatted ?? number(value)}
+        {!formatted && value !== null && value !== undefined && unit && (
+          <small>{unit}</small>
+        )}
       </strong>
       <p>{note}</p>
     </article>
+  );
+}
+function BreakdownCard({
+  title,
+  subtitle,
+  items,
+  empty,
+}: {
+  title: string;
+  subtitle: string;
+  items: BreakdownItem[];
+  empty: string;
+}) {
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+  return (
+    <figure className="analytics-chart">
+      <figcaption>
+        {title}
+        <small>{subtitle}</small>
+      </figcaption>
+      {total <= 0 ? (
+        <p className="analytics-empty">{empty}</p>
+      ) : (
+        items.map((item) => {
+          const share = Math.round((item.count / total) * 100);
+          return (
+            <div className="analytics-bar-row" key={item.key}>
+              <span>{item.label}</span>
+              <meter min={0} max={total} value={item.count} />
+              <strong>
+                {number(item.count)} <small>({share}%)</small>
+              </strong>
+            </div>
+          );
+        })
+      )}
+    </figure>
+  );
+}
+function GeoTable({
+  title,
+  subtitle,
+  rows,
+  showCountryCode = false,
+}: {
+  title: string;
+  subtitle: string;
+  rows: GeoRow[];
+  showCountryCode?: boolean;
+}) {
+  return (
+    <figure className="analytics-chart">
+      <figcaption>
+        {title}
+        <small>{subtitle}</small>
+      </figcaption>
+      {!rows.length ? (
+        <p className="analytics-empty">
+          No recorded geographical aggregates in this range.
+        </p>
+      ) : (
+        <div className="staff-table-wrap">
+          <table className="staff-table">
+            <thead>
+              <tr>
+                <th scope="col">Location</th>
+                {showCountryCode && <th scope="col">Code</th>}
+                <th scope="col">Visits</th>
+                <th scope="col">Chats</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.countryCode}:${row.label}`}>
+                  <td>
+                    {row.label}
+                    {row.uncertain && (
+                      <span className="analytics-tag">Uncertain</span>
+                    )}
+                  </td>
+                  {showCountryCode && <td>{row.countryCode}</td>}
+                  <td>{number(row.visits)}</td>
+                  <td>{number(row.conversations)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </figure>
   );
 }
 function Chart({
@@ -339,6 +533,17 @@ export function AnalyticsDashboard({
     }
   }
   const counts = data?.totals.counts;
+  const conv = data?.conversations;
+  const geo = data?.geography;
+  const dev = data?.devices;
+  const maxHourMessages = Math.max(
+    1,
+    ...(conv?.peakHours.hours.map((h) => h.messages) ?? [1]),
+  );
+  const maxWeekdayMessages = Math.max(
+    1,
+    ...(conv?.busiestDays.byWeekday.map((d) => d.messages) ?? [1]),
+  );
   return (
     <div className="analytics-dashboard">
       <section className="analytics-controls" aria-label="Analytics filters">
@@ -455,7 +660,7 @@ export function AnalyticsDashboard({
             <Kpi
               label="Active conversations"
               value={data.live.activeConversations}
-              note="Live server-authoritative pairs"
+              note={`Longest active: ${duration(data.live.longestActiveSeconds)}`}
             />
             <Kpi
               label="Peak concurrent guests"
@@ -522,20 +727,245 @@ export function AnalyticsDashboard({
               ['week', 'This week'],
               ['month', 'This month'],
               ['lifetime', 'Recorded lifetime'],
-            ].map(([key, label]) => (
-              <article key={key}>
+            ].map(([periodKey, label]) => (
+              <article key={periodKey}>
                 <span>{label} messages</span>
                 <strong>
-                  {number(data.periods[key!]!.counts?.accepted_messages)}
+                  {number(data.periods[periodKey!]!.counts?.accepted_messages)}
                 </strong>
                 <small>
-                  {data.periods[key!]!.complete
+                  {data.periods[periodKey!]!.complete
                     ? 'Recorded window'
                     : 'Observed portion only'}
                 </small>
               </article>
             ))}
           </div>
+          <h2>Conversation analytics</h2>
+          <div className="analytics-kpis">
+            <Kpi
+              label="Longest active chat"
+              formatted={duration(
+                conv?.longestActiveSeconds ?? data.live.longestActiveSeconds,
+              )}
+              note="Current live in-progress conversation"
+            />
+            <Kpi
+              label="Highest messages (1 chat)"
+              value={conv?.maxMessages ?? data.totals.maxConversationMessages}
+              note={`All-time record: ${number(conv?.maxMessagesByPeriod.lifetime)}`}
+            />
+            <Kpi
+              label="Total conversation time"
+              formatted={duration(
+                conv?.totalDurationSeconds ?? counts?.duration_seconds,
+              )}
+              note={`Across ${number(counts?.duration_samples)} completed chats`}
+            />
+            <Kpi
+              label="Average / median duration"
+              formatted={`${duration(data.averages.conversationSeconds)} / ${duration(conv?.medianSeconds ?? data.averages.medianConversationSeconds)}`}
+              note={
+                conv?.medianMethod === 'exact'
+                  ? 'Exact median from retained metadata'
+                  : conv?.medianMethod === 'histogram'
+                    ? 'Histogram-estimated median'
+                    : 'No completed durations in range'
+              }
+            />
+          </div>
+          {conv && (
+            <>
+              <div className="analytics-periods">
+                {[
+                  ['today', 'Longest today'],
+                  ['week', 'Longest this week'],
+                  ['month', 'Longest this month'],
+                  ['lifetime', 'Longest all time'],
+                ].map(([periodKey, label]) => (
+                  <article key={periodKey}>
+                    <span>{label}</span>
+                    <strong>
+                      {duration(conv.longestByPeriod[periodKey!])}
+                    </strong>
+                    <small>
+                      Max msgs: {number(conv.maxMessagesByPeriod[periodKey!])}
+                    </small>
+                  </article>
+                ))}
+              </div>
+              <div className="analytics-charts">
+                <BreakdownCard
+                  title="Conversation duration distribution"
+                  subtitle="Observed completed conversations by duration bucket"
+                  items={conv.durationDistribution}
+                  empty="No completed conversation durations in this range."
+                />
+                <figure className="analytics-chart">
+                  <figcaption>
+                    Peak chatting hours
+                    <small>
+                      Asia/Dhaka (00:00–23:00) ·{' '}
+                      {conv.peakHours.top.length
+                        ? `Top hour: ${hourLabel(conv.peakHours.top[0]!.hour)} (${number(conv.peakHours.top[0]!.messages)} msgs)`
+                        : 'No hourly chat activity recorded'}
+                    </small>
+                  </figcaption>
+                  {!conv.peakHours.top.length ? (
+                    <p className="analytics-empty">
+                      No hourly chat activity recorded in this window.
+                    </p>
+                  ) : (
+                    <>
+                      <svg
+                        viewBox="0 0 640 190"
+                        role="img"
+                        aria-label="Peak chatting hours in Asia/Dhaka"
+                      >
+                        <line
+                          x1="0"
+                          y1="150"
+                          x2="640"
+                          y2="150"
+                          stroke="currentColor"
+                          opacity=".2"
+                        />
+                        {conv.peakHours.hours.map((slot) => {
+                          const width = 620 / 24;
+                          const height =
+                            (slot.messages / maxHourMessages) * 125;
+                          return (
+                            <g key={slot.hour}>
+                              <rect
+                                x={10 + slot.hour * width}
+                                y={150 - height}
+                                width={Math.max(2, width - 4)}
+                                height={height}
+                                rx="2"
+                                fill="currentColor"
+                              >
+                                <title>
+                                  {hourLabel(slot.hour)} BST:{' '}
+                                  {number(slot.messages)} msgs ·{' '}
+                                  {number(slot.conversations)} chats
+                                </title>
+                              </rect>
+                              {slot.hour % 4 === 0 && (
+                                <text
+                                  x={10 + slot.hour * width}
+                                  y="175"
+                                  fill="currentColor"
+                                  fontSize="10"
+                                >
+                                  {String(slot.hour).padStart(2, '0')}h
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })}
+                      </svg>
+                      <details>
+                        <summary>View peak hours table</summary>
+                        <div className="staff-table-wrap">
+                          <table className="staff-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Hour (BST)</th>
+                                <th scope="col">Messages</th>
+                                <th scope="col">Chats</th>
+                                <th scope="col">Visits</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {conv.peakHours.top.map((slot) => (
+                                <tr key={slot.hour}>
+                                  <td>{hourLabel(slot.hour)}</td>
+                                  <td>{number(slot.messages)}</td>
+                                  <td>{number(slot.conversations)}</td>
+                                  <td>{number(slot.visits)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    </>
+                  )}
+                </figure>
+                <figure className="analytics-chart">
+                  <figcaption>
+                    Busiest days of week
+                    <small>
+                      Asia/Dhaka ·{' '}
+                      {conv.busiestDays.weekdayWindow === 'retained_30d'
+                        ? 'Last 30 retained days'
+                        : conv.busiestDays.weekdayWindow === 'retained_daily'
+                          ? 'Retained daily history'
+                          : 'Selected date range'}
+                    </small>
+                  </figcaption>
+                  {conv.busiestDays.byWeekday.every(
+                    (d) => d.messages === 0 && d.conversations === 0,
+                  ) ? (
+                    <p className="analytics-empty">
+                      No daily chat activity recorded yet.
+                    </p>
+                  ) : (
+                    conv.busiestDays.byWeekday.map((slot) => (
+                      <div className="analytics-bar-row" key={slot.day}>
+                        <span>{slot.day}</span>
+                        <meter
+                          min={0}
+                          max={maxWeekdayMessages}
+                          value={slot.messages}
+                        />
+                        <strong>
+                          {number(slot.messages)}{' '}
+                          <small>({number(slot.conversations)} chats)</small>
+                        </strong>
+                      </div>
+                    ))
+                  )}
+                </figure>
+                <figure className="analytics-chart">
+                  <figcaption>
+                    Busiest dates
+                    <small>
+                      Top Asia/Dhaka calendar days by accepted messages
+                    </small>
+                  </figcaption>
+                  {!conv.busiestDays.topDates.length ? (
+                    <p className="analytics-empty">
+                      No daily chat records in this range.
+                    </p>
+                  ) : (
+                    <div className="staff-table-wrap">
+                      <table className="staff-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Messages</th>
+                            <th scope="col">Chats</th>
+                            <th scope="col">Longest</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {conv.busiestDays.topDates.map((row) => (
+                            <tr key={row.date}>
+                              <td>{row.date}</td>
+                              <td>{number(row.messages)}</td>
+                              <td>{number(row.conversations)}</td>
+                              <td>{duration(row.longestDurationSeconds)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </figure>
+              </div>
+            </>
+          )}
           <div className="analytics-charts">
             <Chart
               data={data}
@@ -552,31 +982,133 @@ export function AnalyticsDashboard({
               metric="delivered_messages"
               label="Recipient deliveries"
             />
-            <figure className="analytics-chart">
-              <figcaption>
-                Device usage
+            <Chart data={data} metric="visits" label="Website visits" />
+          </div>
+          {geo && (
+            <>
+              <h2>
+                Geographical analytics{' '}
                 <small>
-                  Coarse categories per visit · no identifiers or fingerprints
+                  Approximate local IP lookup ({geo.source}) · no raw IPs, GPS
+                  or per-user locations
                 </small>
-              </figcaption>
-              {!counts || !counts.visits ? (
-                <p className="analytics-empty">
-                  No recorded device observations.
-                </p>
-              ) : (
-                ['mobile', 'desktop', 'tablet', 'unknown'].map((device) => (
-                  <div className="analytics-device" key={device}>
-                    <span>{device}</span>
-                    <meter
-                      min={0}
-                      max={counts.visits}
-                      value={counts[device + '_visits'] ?? 0}
-                    />
-                    <strong>{number(counts[device + '_visits'])}</strong>
-                  </div>
-                ))
-              )}
-            </figure>
+              </h2>
+              <div className="analytics-kpis">
+                <Kpi
+                  label="Domestic (Bangladesh)"
+                  value={geo.split?.domesticVisits}
+                  note={`${number(geo.split?.domesticConversations)} conversations`}
+                />
+                <Kpi
+                  label="International"
+                  value={geo.split?.internationalVisits}
+                  note={`${number(geo.split?.internationalConversations)} conversations`}
+                />
+                <Kpi
+                  label="Uncertain / Unavailable"
+                  value={geo.split?.unknownVisits}
+                  note={`${number(geo.split?.unknownConversations)} conversations`}
+                />
+                <Kpi
+                  label="GeoIP database"
+                  formatted={geo.available ? 'Local active' : 'Unavailable'}
+                  note="Zero external API calls; uncertain entries labeled"
+                />
+              </div>
+              <div className="analytics-charts">
+                <GeoTable
+                  title="Bangladesh districts"
+                  subtitle="Matched canonical districts only; imprecise BD lookups labeled Uncertain"
+                  rows={geo.bdDistricts}
+                />
+                <GeoTable
+                  title="Countries"
+                  subtitle="Approximate aggregate visits and conversation participation"
+                  rows={geo.countries}
+                  showCountryCode
+                />
+                <GeoTable
+                  title="Regions / Divisions"
+                  subtitle="Coarse administrative regions from local IP database"
+                  rows={geo.regions}
+                  showCountryCode
+                />
+                <GeoTable
+                  title="Cities"
+                  subtitle="Approximate ISP city estimates; accuracy varies on mobile networks"
+                  rows={geo.cities}
+                  showCountryCode
+                />
+              </div>
+            </>
+          )}
+          <h2>
+            Device analytics{' '}
+            <small>
+              Coarse categories only · no raw user agents or device fingerprints
+            </small>
+          </h2>
+          <div className="analytics-charts">
+            <BreakdownCard
+              title="Device categories"
+              subtitle="Per HTML visit"
+              items={
+                dev?.categories ??
+                (counts
+                  ? [
+                      {
+                        key: 'mobile',
+                        label: 'Mobile',
+                        count: counts.mobile_visits ?? 0,
+                      },
+                      {
+                        key: 'desktop',
+                        label: 'Desktop',
+                        count: counts.desktop_visits ?? 0,
+                      },
+                      {
+                        key: 'tablet',
+                        label: 'Tablet',
+                        count: counts.tablet_visits ?? 0,
+                      },
+                      {
+                        key: 'unknown',
+                        label: 'Unknown',
+                        count: counts.unknown_visits ?? 0,
+                      },
+                    ]
+                  : [])
+              }
+              empty="No recorded device observations."
+            />
+            {dev && (
+              <>
+                <BreakdownCard
+                  title="Operating systems"
+                  subtitle="Coarse OS family per visit"
+                  items={dev.os}
+                  empty="No OS observations recorded."
+                />
+                <BreakdownCard
+                  title="Browsers & in-app browsers"
+                  subtitle="Includes Facebook and Messenger in-app detection"
+                  items={dev.browsers}
+                  empty="No browser observations recorded."
+                />
+                <BreakdownCard
+                  title="Screen-size categories"
+                  subtitle="Anonymous coarse viewport bucket (no exact dimensions)"
+                  items={dev.screens}
+                  empty="No screen-size observations recorded."
+                />
+                <BreakdownCard
+                  title="PWA vs Browser usage"
+                  subtitle="Client display-mode signal (standalone PWA vs browser tab)"
+                  items={dev.modes}
+                  empty="No display-mode observations recorded."
+                />
+              </>
+            )}
           </div>
           <h2>Matchmaking & moderation</h2>
           <div className="analytics-kpis">
@@ -716,8 +1248,11 @@ export function AnalyticsDashboard({
               Bangladesh time is used for filters and charts; timestamps are
               stored in UTC. Weeks start Monday; month counters use calendar
               months. Missing earlier data is not treated as zero. Buffered
-              views/queue events can lag five seconds. Read and
+              views/queue/geo/device events can lag five seconds. Read and
               returning-session detection are unavailable in transient mode.
+              Geographical estimates use a local IP database and are approximate
+              especially on mobile carrier NATs; no raw IP addresses, GPS
+              coordinates or device fingerprints are stored.
             </p>
             <p>
               Legacy retained UTC totals:{' '}

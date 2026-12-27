@@ -13,6 +13,7 @@ import { Information } from './features/Information';
 import { AdminLogin } from './features/AdminLogin';
 import { LanguageContext, type Language } from './lib/i18n';
 import { readPreference, savePreference } from './lib/preferences';
+import { reportClientDisplay } from './lib/client-metrics';
 import { useChat } from './lib/useChat';
 export function App() {
   const [path, setPath] = useState(() => window.location.hash.slice(1) || '/');
@@ -26,6 +27,9 @@ export function App() {
   const pwa = usePwa();
   const [settings, setSettings] = useState(false);
   const clearAlerts = preferences.clearAlerts;
+  useEffect(() => {
+    reportClientDisplay();
+  }, []);
   useEffect(() => {
     if (!chat.room) clearAlerts();
   }, [chat.room, clearAlerts]);

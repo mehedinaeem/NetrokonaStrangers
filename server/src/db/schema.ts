@@ -611,6 +611,99 @@ export const analyticsBuckets = pgTable(
     resolved_reports: bigint('resolved_reports', { mode: 'number' })
       .notNull()
       .default(0),
+    longest_duration_seconds: integer('longest_duration_seconds')
+      .notNull()
+      .default(0),
+    max_conversation_messages: integer('max_conversation_messages')
+      .notNull()
+      .default(0),
+    dur_under_30s: bigint('dur_under_30s', { mode: 'number' })
+      .notNull()
+      .default(0),
+    dur_30_60s: bigint('dur_30_60s', { mode: 'number' }).notNull().default(0),
+    dur_1_5m: bigint('dur_1_5m', { mode: 'number' }).notNull().default(0),
+    dur_5_15m: bigint('dur_5_15m', { mode: 'number' }).notNull().default(0),
+    dur_15_30m: bigint('dur_15_30m', { mode: 'number' }).notNull().default(0),
+    dur_30_60m: bigint('dur_30_60m', { mode: 'number' }).notNull().default(0),
+    dur_over_60m: bigint('dur_over_60m', { mode: 'number' })
+      .notNull()
+      .default(0),
+    geo_domestic_visits: bigint('geo_domestic_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    geo_international_visits: bigint('geo_international_visits', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    geo_unknown_visits: bigint('geo_unknown_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    geo_domestic_conversations: bigint('geo_domestic_conversations', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    geo_international_conversations: bigint('geo_international_conversations', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    geo_unknown_conversations: bigint('geo_unknown_conversations', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    os_android: bigint('os_android', { mode: 'number' }).notNull().default(0),
+    os_ios: bigint('os_ios', { mode: 'number' }).notNull().default(0),
+    os_windows: bigint('os_windows', { mode: 'number' }).notNull().default(0),
+    os_linux: bigint('os_linux', { mode: 'number' }).notNull().default(0),
+    os_macos: bigint('os_macos', { mode: 'number' }).notNull().default(0),
+    os_other: bigint('os_other', { mode: 'number' }).notNull().default(0),
+    browser_chrome: bigint('browser_chrome', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_safari: bigint('browser_safari', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_firefox: bigint('browser_firefox', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_edge: bigint('browser_edge', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_samsung: bigint('browser_samsung', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_opera: bigint('browser_opera', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_facebook: bigint('browser_facebook', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_messenger: bigint('browser_messenger', { mode: 'number' })
+      .notNull()
+      .default(0),
+    browser_other: bigint('browser_other', { mode: 'number' })
+      .notNull()
+      .default(0),
+    screen_small: bigint('screen_small', { mode: 'number' })
+      .notNull()
+      .default(0),
+    screen_medium: bigint('screen_medium', { mode: 'number' })
+      .notNull()
+      .default(0),
+    screen_large: bigint('screen_large', { mode: 'number' })
+      .notNull()
+      .default(0),
+    screen_desktop: bigint('screen_desktop', { mode: 'number' })
+      .notNull()
+      .default(0),
+    screen_wide: bigint('screen_wide', { mode: 'number' }).notNull().default(0),
+    mode_pwa: bigint('mode_pwa', { mode: 'number' }).notNull().default(0),
+    mode_browser: bigint('mode_browser', { mode: 'number' })
+      .notNull()
+      .default(0),
   },
   (t) => [
     primaryKey({ columns: [t.kind, t.bucket] }),
@@ -625,6 +718,46 @@ export const analyticsBuckets = pgTable(
     check(
       'analytics_counter_bounds',
       sql`${t.peak_concurrency} BETWEEN 0 AND 2000 AND ${t.visits} BETWEEN 0 AND 9007199254740991 AND ${t.guest_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.new_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.returning_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.mobile_visits} BETWEEN 0 AND 9007199254740991 AND ${t.desktop_visits} BETWEEN 0 AND 9007199254740991 AND ${t.tablet_visits} BETWEEN 0 AND 9007199254740991 AND ${t.unknown_visits} BETWEEN 0 AND 9007199254740991 AND ${t.conversations_started} BETWEEN 0 AND 9007199254740991 AND ${t.conversations_ended} BETWEEN 0 AND 9007199254740991 AND ${t.successful_conversations} BETWEEN 0 AND 9007199254740991 AND ${t.accepted_messages} BETWEEN 0 AND 9007199254740991 AND ${t.delivered_messages} BETWEEN 0 AND 9007199254740991 AND ${t.read_messages} BETWEEN 0 AND 9007199254740991 AND ${t.match_attempts} BETWEEN 0 AND 9007199254740991 AND ${t.failed_matches} BETWEEN 0 AND 9007199254740991 AND ${t.wait_total_ms} BETWEEN 0 AND 9007199254740991 AND ${t.wait_samples} BETWEEN 0 AND 9007199254740991 AND ${t.duration_seconds} BETWEEN 0 AND 9007199254740991 AND ${t.duration_samples} BETWEEN 0 AND 9007199254740991 AND ${t.reports} BETWEEN 0 AND 9007199254740991 AND ${t.restrictions} BETWEEN 0 AND 9007199254740991 AND ${t.resolved_reports} BETWEEN 0 AND 9007199254740991`,
+    ),
+    check(
+      'analytics_extended_bounds',
+      sql`${t.longest_duration_seconds} BETWEEN 0 AND 8640000 AND ${t.max_conversation_messages} BETWEEN 0 AND 100000 AND ${t.dur_under_30s} BETWEEN 0 AND 9007199254740991 AND ${t.dur_30_60s} BETWEEN 0 AND 9007199254740991 AND ${t.dur_1_5m} BETWEEN 0 AND 9007199254740991 AND ${t.dur_5_15m} BETWEEN 0 AND 9007199254740991 AND ${t.dur_15_30m} BETWEEN 0 AND 9007199254740991 AND ${t.dur_30_60m} BETWEEN 0 AND 9007199254740991 AND ${t.dur_over_60m} BETWEEN 0 AND 9007199254740991 AND ${t.geo_domestic_visits} BETWEEN 0 AND 9007199254740991 AND ${t.geo_international_visits} BETWEEN 0 AND 9007199254740991 AND ${t.geo_unknown_visits} BETWEEN 0 AND 9007199254740991 AND ${t.geo_domestic_conversations} BETWEEN 0 AND 9007199254740991 AND ${t.geo_international_conversations} BETWEEN 0 AND 9007199254740991 AND ${t.geo_unknown_conversations} BETWEEN 0 AND 9007199254740991 AND ${t.os_android} BETWEEN 0 AND 9007199254740991 AND ${t.os_ios} BETWEEN 0 AND 9007199254740991 AND ${t.os_windows} BETWEEN 0 AND 9007199254740991 AND ${t.os_linux} BETWEEN 0 AND 9007199254740991 AND ${t.os_macos} BETWEEN 0 AND 9007199254740991 AND ${t.os_other} BETWEEN 0 AND 9007199254740991 AND ${t.browser_chrome} BETWEEN 0 AND 9007199254740991 AND ${t.browser_safari} BETWEEN 0 AND 9007199254740991 AND ${t.browser_firefox} BETWEEN 0 AND 9007199254740991 AND ${t.browser_edge} BETWEEN 0 AND 9007199254740991 AND ${t.browser_samsung} BETWEEN 0 AND 9007199254740991 AND ${t.browser_opera} BETWEEN 0 AND 9007199254740991 AND ${t.browser_facebook} BETWEEN 0 AND 9007199254740991 AND ${t.browser_messenger} BETWEEN 0 AND 9007199254740991 AND ${t.browser_other} BETWEEN 0 AND 9007199254740991 AND ${t.screen_small} BETWEEN 0 AND 9007199254740991 AND ${t.screen_medium} BETWEEN 0 AND 9007199254740991 AND ${t.screen_large} BETWEEN 0 AND 9007199254740991 AND ${t.screen_desktop} BETWEEN 0 AND 9007199254740991 AND ${t.screen_wide} BETWEEN 0 AND 9007199254740991 AND ${t.mode_pwa} BETWEEN 0 AND 9007199254740991 AND ${t.mode_browser} BETWEEN 0 AND 9007199254740991`,
+    ),
+  ],
+);
+
+// Approximate non-identifying geographical aggregates; no raw IPs, GPS coordinates or visitor IDs.
+export const analyticsGeo = pgTable(
+  'analytics_geo',
+  {
+    kind: text('kind', { enum: ['day', 'lifetime'] }).notNull(),
+    bucket: time('bucket').notNull(),
+    dimension: text('dimension', {
+      enum: ['country', 'region', 'city', 'bd_district'],
+    }).notNull(),
+    countryCode: text('country_code').notNull(),
+    label: text('label').notNull(),
+    visits: bigint('visits', { mode: 'number' }).notNull().default(0),
+    conversations: bigint('conversations', { mode: 'number' })
+      .notNull()
+      .default(0),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.kind, t.bucket, t.dimension, t.countryCode, t.label],
+    }),
+    index('analytics_geo_lookup_idx').on(t.kind, t.dimension, t.bucket),
+    check(
+      'analytics_geo_kind',
+      sql`${t.kind} IN ('day','lifetime') AND (${t.kind}<>'lifetime' OR ${t.bucket}='2000-01-01T00:00:00Z'::timestamptz) AND (${t.kind}='lifetime' OR (${t.bucket} BETWEEN '2020-01-01'::timestamptz AND '2100-01-01'::timestamptz AND date_trunc('day',${t.bucket} AT TIME ZONE 'Asia/Dhaka')=${t.bucket} AT TIME ZONE 'Asia/Dhaka'))`,
+    ),
+    check(
+      'analytics_geo_dimension',
+      sql`${t.dimension} IN ('country','region','city','bd_district') AND ${t.countryCode} ~ '^[A-Z]{2}$' AND length(${t.label}) BETWEEN 1 AND 80`,
+    ),
+    check(
+      'analytics_geo_bounds',
+      sql`${t.visits} BETWEEN 0 AND 9007199254740991 AND ${t.conversations} BETWEEN 0 AND 9007199254740991`,
     ),
   ],
 );
