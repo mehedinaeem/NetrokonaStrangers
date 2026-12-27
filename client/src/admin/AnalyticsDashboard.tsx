@@ -46,6 +46,7 @@ type Dashboard = {
     activeConversations: number;
     longestActiveSeconds?: number | null;
     peakConcurrency: number;
+    allTimePeakConcurrency?: number;
     open_reports: number;
     active_restrictions: number;
     processSince: string;
@@ -665,7 +666,7 @@ export function AnalyticsDashboard({
             <Kpi
               label="Peak concurrent guests"
               value={data.totals.peak}
-              note="Observed maximum in selected range"
+              note={`All-time peak: ${number(data.live.allTimePeakConcurrency ?? data.periods.lifetime?.peak)}`}
             />
           </div>
           <h2>
@@ -741,6 +742,62 @@ export function AnalyticsDashboard({
               </article>
             ))}
           </div>
+          <figure className="analytics-chart">
+            <figcaption>
+              Persistent period totals
+              <small>
+                Survives restarts, deployments and guest metadata expiry ·
+                Asia/Dhaka
+              </small>
+            </figcaption>
+            <div className="staff-table-wrap">
+              <table className="staff-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Period</th>
+                    <th scope="col">Visits</th>
+                    <th scope="col">Sessions</th>
+                    <th scope="col">Chats</th>
+                    <th scope="col">Sent</th>
+                    <th scope="col">Delivered</th>
+                    <th scope="col">Read</th>
+                    <th scope="col">Chat time</th>
+                    <th scope="col">Longest</th>
+                    <th scope="col">Peak</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ['today', 'Daily (Today)'],
+                    ['week', 'Weekly'],
+                    ['month', 'Monthly'],
+                    ['lifetime', 'Lifetime'],
+                  ].map(([periodKey, label]) => {
+                    const p = data.periods[periodKey!];
+                    const pc = p?.counts;
+                    return (
+                      <tr key={periodKey}>
+                        <td>{label}</td>
+                        <td>{number(pc?.visits)}</td>
+                        <td>{number(pc?.guest_sessions)}</td>
+                        <td>{number(pc?.conversations_started)}</td>
+                        <td>{number(pc?.accepted_messages)}</td>
+                        <td>{number(pc?.delivered_messages)}</td>
+                        <td>
+                          {data.capabilities.read
+                            ? number(pc?.read_messages)
+                            : '—'}
+                        </td>
+                        <td>{duration(pc?.duration_seconds)}</td>
+                        <td>{duration(p?.longestDurationSeconds)}</td>
+                        <td>{number(p?.peak)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </figure>
           <h2>Conversation analytics</h2>
           <div className="analytics-kpis">
             <Kpi

@@ -772,10 +772,10 @@ export class Runtime {
   shutdown() {
     if (this.closing) return;
     this.closing = true;
-    this.flushCounts();
     if (this.timer) clearInterval(this.timer);
     if (this.presenceTimer) clearTimeout(this.presenceTimer);
     this.sessions.clear();
+    this.flushCounts();
     this.guestGeo.clear();
     this.recentPairs.clear();
     this.matchmaking.clear();

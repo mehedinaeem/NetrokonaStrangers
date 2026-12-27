@@ -16,6 +16,7 @@ export async function addCounts(
   at: Date,
   delta: Delta,
   peakOrExtremes: number | BucketExtremes = 0,
+  includeHour = true,
 ) {
   const extremes: BucketExtremes =
     typeof peakOrExtremes === 'number'
@@ -51,11 +52,16 @@ export async function addCounts(
     sql`longest_duration_seconds=greatest(analytics_buckets.longest_duration_seconds,excluded.longest_duration_seconds)`,
     sql`max_conversation_messages=greatest(analytics_buckets.max_conversation_messages,excluded.max_conversation_messages)`,
   );
-  const buckets = [
-    ['hour', hourAt(at.getTime())],
-    ['day', midnight(dayAt(at.getTime()))],
-    ['lifetime', lifetimeAt],
-  ] as const;
+  const buckets = includeHour
+    ? ([
+        ['hour', hourAt(at.getTime())],
+        ['day', midnight(dayAt(at.getTime()))],
+        ['lifetime', lifetimeAt],
+      ] as const)
+    : ([
+        ['day', midnight(dayAt(at.getTime()))],
+        ['lifetime', lifetimeAt],
+      ] as const);
   await tx.execute(
     sql`INSERT INTO analytics_buckets(kind,bucket,peak_concurrency,longest_duration_seconds,max_conversation_messages${fields.length ? sql`,${sql.join(fields, sql`,`)}` : sql``}) VALUES ${sql.join(
       buckets.map(

@@ -122,7 +122,7 @@ export async function dashboard(runtime: Runtime, query: DashboardQuery) {
   const rows = result.rows.map((row) => normalize(row));
   const life = rows.find((row) => row.kind === 'lifetime');
   const summarize = (from: Date, until: Date, grain = 'day', all = false) => {
-    const matches = all
+    let matches = all
       ? life
         ? [life]
         : []
@@ -130,9 +130,22 @@ export async function dashboard(runtime: Runtime, query: DashboardQuery) {
           (row) =>
             row.kind === grain && row.bucket >= from && row.bucket < until,
         );
+    // Recovered daily_analytics rows have calendar-day grain without fabricated hourly timestamps.
+    if (
+      !all &&
+      grain === 'hour' &&
+      !matches.length &&
+      until.getTime() - from.getTime() === 86400000
+    ) {
+      matches = rows.filter(
+        (row) => row.kind === 'day' && row.bucket.getTime() === from.getTime(),
+      );
+    }
     const floor = grain === 'hour' ? hourFrom : detailFrom;
     const available = Boolean(
-      life && until > life.observedFrom && (all || until > floor),
+      life &&
+      until > life.observedFrom &&
+      (all || until > floor || matches.length > 0),
     );
     const counts = emptyCounts();
     let peak = 0;
@@ -406,7 +419,14 @@ export async function dashboard(runtime: Runtime, query: DashboardQuery) {
       geo: runtime.geo.available,
       geoSource: runtime.geo.source,
     },
-    live: { ...runtime.adminSnapshot(), ...current.rows[0] },
+    live: {
+      ...runtime.adminSnapshot(),
+      ...current.rows[0],
+      allTimePeakConcurrency: Math.max(
+        runtime.analytics.details().peakConcurrency,
+        periods.lifetime.peak ?? 0,
+      ),
+    },
     totals,
     periods,
     series,

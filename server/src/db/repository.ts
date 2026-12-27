@@ -4,7 +4,9 @@ import {
   cleanupCounts,
   type GeoBatchItem,
 } from '../modules/analytics/store.js';
+import { recoverHistoricalAnalytics } from '../modules/analytics/recovery.js';
 import { durationBin, type Delta } from '../modules/analytics/metrics.js';
+import { databaseDate } from './timestamps.js';
 import { reportSeverity } from '../modules/moderation/service.js';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
@@ -84,15 +86,41 @@ export class Repository {
         throw new Error('Production database role must enforce row security');
     }
     await this.configure();
-    await this.db.transaction((tx) => addCounts(tx, new Date(), {}));
+    await this.db.transaction(async (tx) => {
+      // Close interrupted open conversations at their last observed activity and record their aggregates once.
+      const interrupted = await tx.execute<{
+        ended_at: Date | string;
+        duration_seconds: number;
+        message_count: number;
+      }>(
+        sql`UPDATE chat_sessions SET ended_at = last_activity_at, duration_seconds = greatest(0,floor(extract(epoch FROM(last_activity_at-started_at)))::integer), end_reason = 'restart' WHERE ended_at IS NULL RETURNING ended_at, duration_seconds, message_count`,
+      );
+      for (const row of interrupted.rows) {
+        const duration = Math.max(0, Number(row.duration_seconds ?? 0));
+        const messages = Math.max(0, Number(row.message_count ?? 0));
+        await addCounts(
+          tx,
+          databaseDate(row.ended_at),
+          {
+            conversations_ended: 1,
+            successful_conversations: messages > 0 ? 1 : 0,
+            duration_seconds: duration,
+            duration_samples: 1,
+            [durationBin(duration)]: 1,
+          },
+          {
+            longestDurationSeconds: Math.min(8640000, duration),
+            maxConversationMessages: Math.min(100000, messages),
+          },
+        );
+      }
+      await recoverHistoricalAnalytics(tx);
+      await addCounts(tx, new Date(), {});
+    });
     await this.db
       .update(s.guestSessions)
       .set({ revokedAt: new Date() })
       .where(isNull(s.guestSessions.revokedAt));
-    // A new process has no old live rooms: close interrupted metadata at its last observed activity.
-    await this.db.execute(
-      sql`UPDATE chat_sessions SET ended_at = last_activity_at, duration_seconds = greatest(0,floor(extract(epoch FROM(last_activity_at-started_at)))::integer), end_reason = 'restart' WHERE ended_at IS NULL`,
-    );
     await this.cleanup();
   }
   async guest(session: GuestSession) {

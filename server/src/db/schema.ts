@@ -367,7 +367,7 @@ export const settings = pgTable(
   (t) => [
     check(
       'settings_bounds',
-      sql`${t.key} IN ('retention_policy','capacity','platform') AND octet_length(${t.value}::text) <= 8192`,
+      sql`${t.key} IN ('retention_policy','capacity','platform','analytics_recovery') AND octet_length(${t.value}::text) <= 8192`,
     ),
   ],
 );

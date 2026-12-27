@@ -1,0 +1,2 @@
+ALTER TABLE "settings" DROP CONSTRAINT "settings_bounds";--> statement-breakpoint
+ALTER TABLE "settings" ADD CONSTRAINT "settings_bounds" CHECK ("settings"."key" IN ('retention_policy','capacity','platform','analytics_recovery') AND octet_length("settings"."value"::text) <= 8192);

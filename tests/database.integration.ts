@@ -2263,3 +2263,291 @@ test('analytics API requires staff auth, validates dates, exports aggregates and
     await f.close();
   }
 });
+
+test('persistent analytics survive restarts, redeployments and expired guest/chat metadata cleanup', async () => {
+  const env = parseEnv({
+    NODE_ENV: 'test',
+    ADMIN_REQUIRE_TOTP: 'false',
+    DATABASE_URL: url,
+  });
+  const repo1 = new Repository(db, env);
+  const persistence1 = new Persistence(repo1, () => {});
+  await persistence1.start();
+  await repo1.createAdmin(
+    'deploy_admin',
+    'strong-password-for-deploy-check',
+    'administrator',
+  );
+  const runtime1 = new Runtime(env, () => {}, Date.now, persistence1);
+  // Buffer visits, device/OS/browser/screen/PWA counts and geo counts before shutdown.
+  runtime1.count({
+    visits: 5,
+    mobile_visits: 3,
+    desktop_visits: 2,
+    os_android: 3,
+    os_windows: 2,
+    browser_chrome: 3,
+    browser_facebook: 1,
+    browser_messenger: 1,
+    screen_small: 3,
+    screen_desktop: 2,
+    mode_pwa: 2,
+    mode_browser: 3,
+  });
+  runtime1.countGeo(
+    {
+      scope: 'domestic',
+      countryCode: 'BD',
+      country: 'Bangladesh',
+      region: 'Mymensingh Division',
+      city: 'Netrokona',
+      district: 'Netrokona',
+    },
+    'visits',
+  );
+  runtime1.countGeo(
+    {
+      scope: 'international',
+      countryCode: 'US',
+      country: 'United States',
+      region: 'California',
+      city: 'San Jose',
+      district: null,
+    },
+    'visits',
+  );
+  const { guests, room } = await seed(repo1);
+  await repo1.touchGuest(guests[0]!.id, 9);
+  await repo1.message({
+    id: randomUUID(),
+    room,
+    sender: guests[0]!.id,
+    sentAt: room.startedAt + 5000,
+    text: 'hello',
+    sequence: 1,
+  });
+  await repo1.delivery(room.id, 1);
+  await repo1.endChat(room, room.startedAt + 245000, 'left');
+
+  // Create a second active conversation left open when the dyno restarts.
+  const openRoom = {
+    id: randomUUID(),
+    members: [guests[0]!.id, guests[1]!.id] as const,
+    startedAt: Date.now() - 120000,
+  };
+  await repo1.startChat(openRoom, false);
+  await repo1.message({
+    id: randomUUID(),
+    room: openRoom,
+    sender: guests[1]!.id,
+    sentAt: openRoom.startedAt + 90000,
+    text: 'still active at deploy',
+    sequence: 1,
+  });
+
+  // Orderly shutdown flushes buffered counts and geo aggregates before closing.
+  runtime1.shutdown();
+  await persistence1.close();
+
+  // Simulate metadata expiry before redeployment cleanup runs (preserving chat_times/guest_times invariants).
+  await db.execute(
+    sql`UPDATE chat_sessions SET started_at=started_at-interval '8 days',ended_at=ended_at-interval '8 days',last_activity_at=last_activity_at-interval '8 days',retained_until=now()-interval '1 hour' WHERE ended_at IS NOT NULL`,
+  );
+
+  // Boot a fresh runtime (simulating a new Heroku deployment / dyno restart).
+  const repo2 = new Repository(db, env);
+  const persistence2 = new Persistence(repo2, () => {});
+  await persistence2.start();
+  const runtime2 = new Runtime(env, () => {}, Date.now, persistence2);
+
+  // Expire remaining metadata and run cleanup again.
+  await db.execute(
+    sql`UPDATE chat_sessions SET started_at=started_at-interval '8 days',ended_at=ended_at-interval '8 days',last_activity_at=last_activity_at-interval '8 days',retained_until=now()-interval '1 hour'`,
+  );
+  await db.execute(
+    sql`UPDATE guest_sessions SET created_at=created_at-interval '8 days',expires_at=expires_at-interval '8 days',absolute_expires_at=absolute_expires_at-interval '8 days',retained_until=now()-interval '1 hour'`,
+  );
+  await repo2.cleanup();
+  assert.equal((await db.select().from(s.guestSessions)).length, 0);
+  assert.equal((await db.select().from(s.chatSessions)).length, 0);
+
+  // Boot a third instance to ensure interrupted-chat accounting never double counts.
+  const repo3 = new Repository(db, env);
+  await repo3.initialize();
+
+  const todayData = await dashboard(
+    runtime2,
+    dashboardQuery.parse({ range: 'today' }),
+  );
+  const allData = await dashboard(
+    runtime2,
+    dashboardQuery.parse({ range: 'all' }),
+  );
+  assert.equal(todayData.totals.counts?.visits, 5);
+  assert.equal(allData.totals.counts?.visits, 5);
+  assert.equal(allData.periods.week.counts?.visits, 5);
+  assert.equal(allData.periods.month.counts?.visits, 5);
+  assert.equal(allData.totals.counts?.guest_sessions, 2);
+  assert.equal(allData.totals.counts?.conversations_started, 2);
+  assert.equal(allData.totals.counts?.conversations_ended, 2);
+  assert.equal(allData.totals.counts?.accepted_messages, 2);
+  assert.equal(allData.totals.counts?.delivered_messages, 1);
+  assert.equal(allData.totals.counts?.duration_seconds, 245 + 90);
+  assert.equal(allData.conversations.longestByPeriod.lifetime, 245);
+  assert.equal(allData.conversations.longestByPeriod.today, 245);
+  assert.equal(allData.totals.peak, 9);
+  assert.equal(allData.live.allTimePeakConcurrency, 9);
+  assert.equal(allData.geography.split?.domesticVisits, 1);
+  assert.equal(allData.geography.split?.internationalVisits, 1);
+  assert.equal(allData.geography.bdDistricts[0]?.label, 'Netrokona');
+  assert.equal(
+    allData.devices.browsers.find((b) => b.key === 'facebook')?.count,
+    1,
+  );
+  assert.equal(
+    allData.devices.browsers.find((b) => b.key === 'messenger')?.count,
+    1,
+  );
+  assert.equal(allData.devices.modes.find((m) => m.key === 'pwa')?.count, 2);
+  // Existing admin account survived restarts and cleanup.
+  assert.equal((await db.select().from(s.admins)).length, 1);
+
+  runtime2.shutdown();
+  await persistence2.close();
+});
+
+test('historical recovery backfills retained database records once without duplicate counting or inventing missing data', async () => {
+  const env = parseEnv({
+    NODE_ENV: 'test',
+    ADMIN_REQUIRE_TOTP: 'false',
+    DATABASE_URL: url,
+  });
+  const now = Date.now();
+  const yesterdayDay = new Date(now - 86400000).toISOString().slice(0, 10);
+  const threeDaysAgoDay = new Date(now - 3 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const yesterdayMid = new Date(yesterdayDay + 'T12:00:00Z');
+  const retainedUntil = new Date(now + 5 * 86400000);
+
+  // Seed historical retained tables as if upgrading from a pre-analytics_buckets deployment.
+  await db.insert(s.dailyAnalytics).values([
+    {
+      day: threeDaysAgoDay,
+      activeGuestCount: 10,
+      peakConcurrency: 6,
+      guestCount: 14,
+      chatCount: 5,
+      messageCount: 40,
+      reportCount: 1,
+      durationSeconds: 900,
+    },
+    {
+      day: yesterdayDay,
+      activeGuestCount: 12,
+      peakConcurrency: 11,
+      guestCount: 20,
+      chatCount: 8,
+      messageCount: 75,
+      reportCount: 2,
+      durationSeconds: 1500,
+    },
+  ]);
+  const g1 = randomUUID(),
+    g2 = randomUUID(),
+    c1 = randomUUID();
+  await db.insert(s.guestSessions).values([
+    {
+      id: g1,
+      createdAt: yesterdayMid,
+      expiresAt: new Date(yesterdayMid.getTime() + 1800000),
+      absoluteExpiresAt: new Date(yesterdayMid.getTime() + 86400000),
+      retainedUntil,
+      policyVersion: 'legacy',
+      lastActiveAt: yesterdayMid,
+    },
+    {
+      id: g2,
+      createdAt: yesterdayMid,
+      expiresAt: new Date(yesterdayMid.getTime() + 1800000),
+      absoluteExpiresAt: new Date(yesterdayMid.getTime() + 86400000),
+      retainedUntil,
+      policyVersion: 'legacy',
+      lastActiveAt: yesterdayMid,
+    },
+  ]);
+  await db.insert(s.chatSessions).values({
+    id: c1,
+    firstGuestId: g1,
+    secondGuestId: g2,
+    startedAt: yesterdayMid,
+    endedAt: new Date(yesterdayMid.getTime() + 640000),
+    lastActivityAt: new Date(yesterdayMid.getTime() + 640000),
+    durationSeconds: 640,
+    messageCount: 23,
+    deliveredCount: 19,
+    endReason: 'left',
+    retentionMode: 'disabled',
+    policyVersion: 'legacy',
+    retainedUntil,
+  });
+  await db.insert(s.reports).values({
+    chatSessionId: c1,
+    reporterGuestId: g1,
+    targetGuestId: g2,
+    reason: 'spam',
+    status: 'resolved',
+    decision: 'warned',
+    decidedAt: new Date(yesterdayMid.getTime() + 700000),
+    createdAt: yesterdayMid,
+    expiresAt: retainedUntil,
+  });
+  await db.insert(s.bans).values({
+    guestSessionId: g2,
+    reason: 'spam',
+    createdAt: yesterdayMid,
+    expiresAt: retainedUntil,
+  });
+
+  const repo = new Repository(db, env);
+  await repo.initialize();
+
+  // Repeat initialize() twice more to simulate repeated restarts/deployments.
+  await repo.initialize();
+  await repo.initialize();
+
+  const [life] = await db
+    .select()
+    .from(s.analyticsBuckets)
+    .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+  assert.equal(life?.guest_sessions, 34);
+  assert.equal(life?.conversations_started, 13);
+  assert.equal(life?.conversations_ended, 1);
+  assert.equal(life?.accepted_messages, 115);
+  assert.equal(life?.delivered_messages, 19);
+  assert.equal(life?.reports, 3);
+  assert.equal(life?.resolved_reports, 1);
+  assert.equal(life?.restrictions, 1);
+  assert.equal(life?.duration_seconds, 2400);
+  assert.equal(life?.longest_duration_seconds, 640);
+  assert.equal(life?.max_conversation_messages, 23);
+  assert.equal(life?.peak_concurrency, 11);
+  // Never invent unrecorded visit, device or geo counts from legacy rows.
+  assert.equal(life?.visits, 0);
+  assert.equal(life?.mobile_visits, 0);
+  assert.equal(life?.geo_domestic_visits, 0);
+  // Retained source tables were never truncated or deleted.
+  assert.equal((await db.select().from(s.dailyAnalytics)).length, 2);
+
+  const persistence = new Persistence(repo, () => {});
+  const runtime = new Runtime(env, () => {}, Date.now, persistence);
+  const weekView = await dashboard(
+    runtime,
+    dashboardQuery.parse({ range: '7days' }),
+  );
+  assert.equal(weekView.totals.counts?.accepted_messages, 115);
+  assert.equal(weekView.conversations.longestDurationSeconds, 640);
+  assert.equal(weekView.totals.peak, 11);
+  runtime.shutdown();
+  await persistence.close();
+});
