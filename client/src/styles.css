@@ -1754,49 +1754,189 @@ input[type='radio'] {
   border-radius: 22px;
   box-shadow: 0 12px 48px #14251e0c;
 }
-.chat-scenery {
+.chat-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+}
+.chat-bg {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   overflow: hidden;
-  border-radius: inherit;
+  pointer-events: none;
+  background: var(--paper);
 }
-.scene-layer {
+.chat-bg-fallback {
   position: absolute;
   inset: 0;
   background-size: cover;
   background-position: center;
-  opacity: 0;
-  transition: opacity 2s ease;
+  background-repeat: no-repeat;
 }
-.scene-morning {
-  background-image:
-    linear-gradient(#ffdc9350, #f5f3eb20),
-    url('./assets/netrokona/bijoypur.webp');
+.chat-bg-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
 }
-.scene-day {
-  background-image: url('./assets/netrokona/someshwari.webp');
-}
-.scene-sunset {
-  background-image: url('./assets/scenes/haor.svg');
-}
-.scene-evening {
-  background-image:
-    linear-gradient(#3c365c99, #1b4058aa),
-    url('./assets/netrokona/someshwari.webp');
-}
-.scene-night {
-  background-image: url('./assets/scenes/night.svg');
-}
-[data-scene='morning'] .scene-morning,
-[data-scene='day'] .scene-day,
-[data-scene='sunset'] .scene-sunset,
-[data-scene='evening'] .scene-evening,
-[data-scene='night'] .scene-night {
+.chat-bg-photo-previous {
   opacity: 1;
 }
+.chat-bg-photo-current {
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+.chat-bg-photo-current.is-loaded {
+  opacity: 1;
+}
+.chat-bg-overlay {
+  position: absolute;
+  inset: 0;
+  transition: background 1.4s ease;
+  background: linear-gradient(
+    180deg,
+    rgb(245 243 235 / 0.32),
+    rgb(245 243 235 / 0.22) 55%,
+    rgb(20 37 30 / 0.34)
+  );
+}
+.chat-bg-dawn .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(252 243 226 / 0.34),
+    rgb(245 243 235 / 0.22) 55%,
+    rgb(20 37 30 / 0.32)
+  );
+}
+.chat-bg-morning .chat-bg-overlay,
+.chat-bg-afternoon .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(245 243 235 / 0.3),
+    rgb(245 243 235 / 0.2) 55%,
+    rgb(20 37 30 / 0.34)
+  );
+}
+.chat-bg-sunset .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(28 18 14 / 0.24),
+    rgb(24 16 14 / 0.18) 55%,
+    rgb(14 14 20 / 0.44)
+  );
+}
+.chat-bg-evening .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(14 22 32 / 0.38),
+    rgb(14 22 30 / 0.32) 55%,
+    rgb(10 16 24 / 0.54)
+  );
+}
+.chat-bg-night .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(6 12 18 / 0.56),
+    rgb(6 12 16 / 0.48) 55%,
+    rgb(4 10 14 / 0.68)
+  );
+}
+:root[data-theme='dark'] .chat-bg-dawn .chat-bg-overlay,
+:root[data-theme='dark'] .chat-bg-morning .chat-bg-overlay,
+:root[data-theme='dark'] .chat-bg-afternoon .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(12 24 19 / 0.56),
+    rgb(12 24 19 / 0.46) 55%,
+    rgb(8 18 14 / 0.66)
+  );
+}
+:root[data-theme='dark'] .chat-bg-sunset .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(18 16 20 / 0.52),
+    rgb(16 16 20 / 0.44) 55%,
+    rgb(10 14 18 / 0.66)
+  );
+}
+:root[data-theme='dark'] .chat-bg-evening .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(10 16 24 / 0.58),
+    rgb(10 16 22 / 0.5) 55%,
+    rgb(8 14 20 / 0.72)
+  );
+}
+:root[data-theme='dark'] .chat-bg-night .chat-bg-overlay {
+  background: linear-gradient(
+    180deg,
+    rgb(5 10 14 / 0.66),
+    rgb(4 10 14 / 0.58) 55%,
+    rgb(4 9 12 / 0.78)
+  );
+}
+.chat-bg-credit {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: 6px;
+  z-index: 1;
+  max-width: calc(100% - 20px);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgb(14 24 20 / 0.56);
+  color: #f5f3eb;
+  font-size: 10px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
 .chat-window .message-area {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+}
+.chat-stage .conversation-notice,
+.chat-stage .conversation-start {
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  color: var(--ink);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+}
+.chat-stage .chat-state {
+  min-height: auto;
+  width: min(400px, 100%);
+  margin: auto;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+}
+.chat-stage .message-meta {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--ink);
+}
+.chat-stage .message-meta time {
+  color: inherit;
 }
 .chat-header,
 .composer,
@@ -1899,7 +2039,8 @@ input[type='radio'] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scene-layer {
+  .chat-bg-photo-current,
+  .chat-bg-overlay {
     transition: none;
   }
 }
@@ -2175,9 +2316,9 @@ body:has(.chat-page) .site-footer {
 }
 .chat-page .message-area {
   min-height: 0;
-  padding: 12px max(12px, env(safe-area-inset-right)) 16px
+  padding: 12px max(12px, env(safe-area-inset-right)) 32px
     max(12px, env(safe-area-inset-left));
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: transparent;
   overflow-x: hidden;
 }
 .chat-page .conversation-start {

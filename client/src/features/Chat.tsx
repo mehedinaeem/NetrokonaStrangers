@@ -1,5 +1,6 @@
 import { SaveStranger } from '../components/SaveStranger';
-import { chatScene } from '../lib/chat-scene';
+import { ChatBackground } from '../components/ChatBackground';
+import { resolveChatScene } from '../lib/chat-scene';
 import { PlatformNotice } from '../components/PlatformNotice';
 import {
   REPORT_REASONS,
@@ -259,33 +260,20 @@ export function Chat({
                       'Someone new is a hello away.',
                       'একটি হ্যালোতেই নতুন পরিচয়।',
                     );
-  const sceneLabels = (
-    {
-      morning: ['Morning · Bijoypur hills', 'সকাল · বিজয়পুরের পাহাড়'],
-      day: ['Daylight · Someshwari River', 'দুপুর · সোমেশ্বরী নদী'],
-      sunset: ['Golden hour · haor illustration', 'গোধূলি · হাওরের চিত্র'],
-      evening: ['Evening · riverside', 'সন্ধ্যা · নদীপাড়'],
-      night: ['Moonlight · hills illustration', 'চাঁদের আলো · পাহাড়ের চিত্র'],
-    } as const
-  )[chatScene(new Date(now))];
+  const scene = resolveChatScene(new Date(now));
   return (
     <main
       ref={page}
       id="main"
       tabIndex={-1}
       className="chat-page page-width"
-      data-scene={chatScene(new Date(now))}
+      data-scene={scene.period}
     >
       <div className="chat-layout">
         <section
           className="chat-window"
           aria-label={t('Anonymous conversation', 'বেনামি আলাপ')}
         >
-          <div className="chat-scenery" aria-hidden="true">
-            {['morning', 'day', 'sunset', 'evening', 'night'].map((scene) => (
-              <span key={scene} className={`scene-layer scene-${scene}`} />
-            ))}
-          </div>
           <header className="chat-header">
             <a
               className="icon-button chat-back"
@@ -418,28 +406,31 @@ export function Chat({
                 </div>
                 <div className="scene-credit">
                   {t('Asia/Dhaka · ', 'বাংলাদেশ সময় · ')}
-                  {t(sceneLabels[0], sceneLabels[1])}
+                  {t(
+                    `${scene.periodLabelEn} · ${scene.photo.locationEn}`,
+                    `${scene.periodLabelBn} · ${scene.photo.locationBn}`,
+                  )}
                   <details>
                     <summary>{t('Scenery credits', 'দৃশ্যের কৃতিত্ব')}</summary>
-                    <a href="https://commons.wikimedia.org/wiki/File:Hill_of_China_clay,_Bijoypur,_Netrokona.jpg">
-                      Bijoypur · কুপি বাতি
+                    <a
+                      href={scene.photo.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {scene.photo.title} · {scene.photo.author}
                     </a>{' '}
                     ·{' '}
-                    <a href="https://creativecommons.org/licenses/by-sa/4.0/">
-                      CC BY-SA 4.0
-                    </a>
-                    <br />
-                    <a href="https://commons.wikimedia.org/wiki/File:Someshwari_River,_Durgapur,_Netrokona_1.jpg">
-                      Someshwari · Salim Khandoker
-                    </a>{' '}
-                    ·{' '}
-                    <a href="https://creativecommons.org/licenses/by-sa/3.0/">
-                      CC BY-SA 3.0
+                    <a
+                      href={scene.photo.licenseUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {scene.photo.license}
                     </a>
                     <br />
                     {t(
-                      'Time-of-day colour treatments; original haor and night illustrations.',
-                      'সময়ভিত্তিক রঙের পরিবর্তন; হাওর ও রাতের মৌলিক চিত্র।',
+                      'Authentic Wikimedia Commons photographs rotate daily by Bangladesh time, with illustrated fallback if a photo cannot load.',
+                      'বাংলাদেশ সময় অনুযায়ী উইকিমিডিয়া কমন্সের আসল ছবি প্রতিদিন বদলায়; ছবি লোড না হলে বিকল্প চিত্র দেখানো হয়।',
                     )}
                   </details>
                 </div>
@@ -472,188 +463,193 @@ export function Chat({
             </details>
           </header>
           <PlatformNotice platform={platform} compact />
-          <div
-            className="message-area"
-            ref={area}
-            onScroll={updateReading}
-            tabIndex={0}
-            aria-label={t('Conversation messages', 'আলাপের বার্তা')}
-          >
-            <p className="conversation-notice">
-              <Icon name="lock" size={14} />
-              {t(
-                'Be yourself. Keep your identity to yourself.',
-                'নিজের মতো থাকুন। পরিচয় গোপন রাখুন।',
-              )}
-            </p>
-            {hasRoom ? (
-              <>
-                <p className="conversation-start">
-                  {chat.status.state === 'RECONNECTING'
-                    ? t(
-                        'Waiting briefly for your stranger to reconnect.',
-                        'আলাপসঙ্গী আবার সংযুক্ত হওয়ার অপেক্ষা।',
-                      )
-                    : t(
-                        'A little hello goes a long way.',
-                        'একটি ছোট্ট হ্যালো থেকেই শুরু।',
-                      )}
-                </p>
-                <ol className="messages" aria-label={t('Messages', 'বার্তা')}>
-                  {chat.messages.map((message, index) => (
-                    <li
-                      key={message.id}
-                      className={`message ${message.side} ${chat.messages[index - 1]?.side === message.side ? 'grouped' : 'group-start'}`}
-                    >
-                      <span className="message-author">
-                        {message.side === 'self'
-                          ? t('You', 'আপনি')
-                          : t('Stranger', 'অচেনা বন্ধু')}
-                      </span>
-                      <p>{message.text}</p>
-                      <div className="message-meta">
-                        {message.sentAt !== undefined && (
-                          <time
-                            dateTime={new Date(message.sentAt).toISOString()}
-                          >
-                            {new Date(message.sentAt).toLocaleTimeString(
-                              language === 'bn' ? 'bn-BD' : 'en-BD',
-                              {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              },
-                            )}
-                          </time>
+          <div className="chat-stage">
+            <ChatBackground scene={scene} />
+            <div
+              className="message-area"
+              ref={area}
+              onScroll={updateReading}
+              tabIndex={0}
+              aria-label={t('Conversation messages', 'আলাপের বার্তা')}
+            >
+              <p className="conversation-notice">
+                <Icon name="lock" size={14} />
+                {t(
+                  'Be yourself. Keep your identity to yourself.',
+                  'নিজের মতো থাকুন। পরিচয় গোপন রাখুন।',
+                )}
+              </p>
+              {hasRoom ? (
+                <>
+                  <p className="conversation-start">
+                    {chat.status.state === 'RECONNECTING'
+                      ? t(
+                          'Waiting briefly for your stranger to reconnect.',
+                          'আলাপসঙ্গী আবার সংযুক্ত হওয়ার অপেক্ষা।',
+                        )
+                      : t(
+                          'A little hello goes a long way.',
+                          'একটি ছোট্ট হ্যালো থেকেই শুরু।',
                         )}
-                        {message.side === 'self' && (
-                          <span
-                            className={`delivery-state ${message.delivery ?? ''}`}
-                            aria-label={t(
-                              'Message delivery',
-                              'বার্তা পৌঁছানোর অবস্থা',
-                            )}
-                          >
-                            {message.delivery === 'delivered'
-                              ? t('Delivered', 'পৌঁছেছে')
-                              : message.delivery === 'sent'
-                                ? t(
-                                    'Sent · awaiting receipt',
-                                    'পাঠানো হয়েছে · অপেক্ষায়',
-                                  )
-                                : message.delivery === 'failed'
-                                  ? t('Not sent', 'পাঠানো হয়নি')
-                                  : message.delivery === 'uncertain'
-                                    ? t(
-                                        'Delivery unconfirmed',
-                                        'পৌঁছানো নিশ্চিত নয়',
-                                      )
-                                    : t('Sending…', 'পাঠানো হচ্ছে…')}
+                  </p>
+                  <ol className="messages" aria-label={t('Messages', 'বার্তা')}>
+                    {chat.messages.map((message, index) => (
+                      <li
+                        key={message.id}
+                        className={`message ${message.side} ${chat.messages[index - 1]?.side === message.side ? 'grouped' : 'group-start'}`}
+                      >
+                        <span className="message-author">
+                          {message.side === 'self'
+                            ? t('You', 'আপনি')
+                            : t('Stranger', 'অচেনা বন্ধু')}
+                        </span>
+                        <p>{message.text}</p>
+                        <div className="message-meta">
+                          {message.sentAt !== undefined && (
+                            <time
+                              dateTime={new Date(message.sentAt).toISOString()}
+                            >
+                              {new Date(message.sentAt).toLocaleTimeString(
+                                language === 'bn' ? 'bn-BD' : 'en-BD',
+                                {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                },
+                              )}
+                            </time>
+                          )}
+                          {message.side === 'self' && (
+                            <span
+                              className={`delivery-state ${message.delivery ?? ''}`}
+                              aria-label={t(
+                                'Message delivery',
+                                'বার্তা পৌঁছানোর অবস্থা',
+                              )}
+                            >
+                              {message.delivery === 'delivered'
+                                ? t('Delivered', 'পৌঁছেছে')
+                                : message.delivery === 'sent'
+                                  ? t(
+                                      'Sent · awaiting receipt',
+                                      'পাঠানো হয়েছে · অপেক্ষায়',
+                                    )
+                                  : message.delivery === 'failed'
+                                    ? t('Not sent', 'পাঠানো হয়নি')
+                                    : message.delivery === 'uncertain'
+                                      ? t(
+                                          'Delivery unconfirmed',
+                                          'পৌঁছানো নিশ্চিত নয়',
+                                        )
+                                      : t('Sending…', 'পাঠানো হচ্ছে…')}
+                            </span>
+                          )}
+                        </div>
+                        {message.side === 'self' &&
+                          message.delivery !== 'delivered' &&
+                          message.delivery !== 'sending' &&
+                          message.clientMessageId && (
+                            <button
+                              className="retry-message"
+                              disabled={!active}
+                              onClick={() =>
+                                chat.retry(message.clientMessageId!)
+                              }
+                            >
+                              {t('Retry', 'আবার পাঠান')}
+                            </button>
+                          )}
+                        {message.error && (
+                          <span className="message-error">
+                            {errorLabels[message.error] ??
+                              t(
+                                'This message could not be confirmed.',
+                                'বার্তাটি নিশ্চিত করা যায়নি।',
+                              )}
                           </span>
                         )}
-                      </div>
-                      {message.side === 'self' &&
-                        message.delivery !== 'delivered' &&
-                        message.delivery !== 'sending' &&
-                        message.clientMessageId && (
+                      </li>
+                    ))}
+                  </ol>
+                  {chat.typing && active && (
+                    <p className="typing-indicator" role="status">
+                      <span className="typing-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="sr-only">
+                        {t('Stranger is typing…', 'লিখছেন…')}
+                      </span>
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="chat-state">
+                  <span
+                    className={`state-symbol ${waiting ? 'search-symbol' : ''}`}
+                  >
+                    <Icon name="tea" size={34} />
+                  </span>
+                  <h2>{heading}</h2>
+                  <p>
+                    {platform?.maintenance
+                      ? t(
+                          'New matching is paused. Current conversations may finish; you can leave at any time.',
+                          'নতুন আলাপ বন্ধ আছে। চলতি আলাপ চলতে পারে; যেকোনো সময় শেষ করতে পারেন।',
+                        )
+                      : waiting
+                        ? t(
+                            'Finding someone to chat with…',
+                            'আলাপসঙ্গী খোঁজা হচ্ছে…',
+                          )
+                        : chat.status.reason === 'timeout'
+                          ? t(
+                              'No match this time. Try again anytime.',
+                              'এবার কাউকে পাওয়া যায়নি। আবার চেষ্টা করুন।',
+                            )
+                          : t(
+                              'Return home to start a new chat.',
+                              'নতুন আড্ডা শুরু করতে হোমে ফিরুন।',
+                            )}
+                  </p>
+                  <div className="state-actions">
+                    {waiting ? (
+                      <button
+                        className="button secondary"
+                        onClick={() => void chat.cancel()}
+                      >
+                        {t('Cancel search', 'খোঁজা বাতিল করুন')}
+                      </button>
+                    ) : chat.connected &&
+                      chat.accepted &&
+                      !platform?.maintenance ? (
+                      <button
+                        className="button primary"
+                        onClick={() => void chat.find()}
+                      >
+                        {t('Find another stranger', 'নতুন কাউকে খুঁজুন')}
+                        <Icon name="arrow" />
+                      </button>
+                    ) : (
+                      <>
+                        <a className="button primary" href="#/">
+                          {t('Back to home', 'হোমে ফিরুন')}
+                        </a>
+                        {chat.accepted && (
                           <button
-                            className="retry-message"
-                            disabled={!active}
-                            onClick={() => chat.retry(message.clientMessageId!)}
+                            className="button secondary"
+                            onClick={() => chat.reconnect()}
                           >
-                            {t('Retry', 'আবার পাঠান')}
+                            {t('Reconnect', 'আবার সংযুক্ত হোন')}
                           </button>
                         )}
-                      {message.error && (
-                        <span className="message-error">
-                          {errorLabels[message.error] ??
-                            t(
-                              'This message could not be confirmed.',
-                              'বার্তাটি নিশ্চিত করা যায়নি।',
-                            )}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-                {chat.typing && active && (
-                  <p className="typing-indicator" role="status">
-                    <span className="typing-dots" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    <span className="sr-only">
-                      {t('Stranger is typing…', 'লিখছেন…')}
-                    </span>
-                  </p>
-                )}
-              </>
-            ) : (
-              <div className="chat-state">
-                <span
-                  className={`state-symbol ${waiting ? 'search-symbol' : ''}`}
-                >
-                  <Icon name="tea" size={34} />
-                </span>
-                <h2>{heading}</h2>
-                <p>
-                  {platform?.maintenance
-                    ? t(
-                        'New matching is paused. Current conversations may finish; you can leave at any time.',
-                        'নতুন আলাপ বন্ধ আছে। চলতি আলাপ চলতে পারে; যেকোনো সময় শেষ করতে পারেন।',
-                      )
-                    : waiting
-                      ? t(
-                          'Finding someone to chat with…',
-                          'আলাপসঙ্গী খোঁজা হচ্ছে…',
-                        )
-                      : chat.status.reason === 'timeout'
-                        ? t(
-                            'No match this time. Try again anytime.',
-                            'এবার কাউকে পাওয়া যায়নি। আবার চেষ্টা করুন।',
-                          )
-                        : t(
-                            'Return home to start a new chat.',
-                            'নতুন আড্ডা শুরু করতে হোমে ফিরুন।',
-                          )}
-                </p>
-                <div className="state-actions">
-                  {waiting ? (
-                    <button
-                      className="button secondary"
-                      onClick={() => void chat.cancel()}
-                    >
-                      {t('Cancel search', 'খোঁজা বাতিল করুন')}
-                    </button>
-                  ) : chat.connected &&
-                    chat.accepted &&
-                    !platform?.maintenance ? (
-                    <button
-                      className="button primary"
-                      onClick={() => void chat.find()}
-                    >
-                      {t('Find another stranger', 'নতুন কাউকে খুঁজুন')}
-                      <Icon name="arrow" />
-                    </button>
-                  ) : (
-                    <>
-                      <a className="button primary" href="#/">
-                        {t('Back to home', 'হোমে ফিরুন')}
-                      </a>
-                      {chat.accepted && (
-                        <button
-                          className="button secondary"
-                          onClick={() => chat.reconnect()}
-                        >
-                          {t('Reconnect', 'আবার সংযুক্ত হোন')}
-                        </button>
-                      )}
-                    </>
-                  )}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-            <div ref={bottom} />
+              )}
+              <div ref={bottom} />
+            </div>
           </div>
           {(awayFromBottom || chat.unread > 0) && (
             <button className="unread-indicator" onClick={scrollToLatest}>
