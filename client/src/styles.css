@@ -1777,6 +1777,7 @@ input[type='radio'] {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  filter: saturate(0.32) contrast(0.94);
 }
 .chat-bg-photo {
   position: absolute;
@@ -1786,6 +1787,7 @@ input[type='radio'] {
   object-fit: cover;
   object-position: center;
   user-select: none;
+  filter: saturate(0.32) contrast(0.94);
 }
 .chat-bg-photo-previous {
   opacity: 1;
@@ -1803,50 +1805,50 @@ input[type='radio'] {
   transition: background 1.4s ease;
   background: linear-gradient(
     180deg,
-    rgb(245 243 235 / 0.32),
-    rgb(245 243 235 / 0.22) 55%,
-    rgb(20 37 30 / 0.34)
+    rgb(245 243 235 / 0.68),
+    rgb(245 243 235 / 0.6) 55%,
+    rgb(235 236 228 / 0.68)
   );
 }
 .chat-bg-dawn .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(252 243 226 / 0.34),
-    rgb(245 243 235 / 0.22) 55%,
-    rgb(20 37 30 / 0.32)
+    rgb(248 244 234 / 0.66),
+    rgb(245 243 235 / 0.6) 55%,
+    rgb(235 234 224 / 0.68)
   );
 }
 .chat-bg-morning .chat-bg-overlay,
 .chat-bg-afternoon .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(245 243 235 / 0.3),
-    rgb(245 243 235 / 0.2) 55%,
-    rgb(20 37 30 / 0.34)
+    rgb(245 243 235 / 0.68),
+    rgb(245 243 235 / 0.6) 55%,
+    rgb(235 236 228 / 0.68)
   );
 }
 .chat-bg-sunset .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(28 18 14 / 0.24),
-    rgb(24 16 14 / 0.18) 55%,
-    rgb(14 14 20 / 0.44)
+    rgb(246 240 232 / 0.64),
+    rgb(242 234 224 / 0.58) 55%,
+    rgb(228 220 212 / 0.68)
   );
 }
 .chat-bg-evening .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(14 22 32 / 0.38),
-    rgb(14 22 30 / 0.32) 55%,
-    rgb(10 16 24 / 0.54)
+    rgb(26 36 42 / 0.64),
+    rgb(22 32 38 / 0.58) 55%,
+    rgb(16 24 30 / 0.72)
   );
 }
 .chat-bg-night .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(6 12 18 / 0.56),
-    rgb(6 12 16 / 0.48) 55%,
-    rgb(4 10 14 / 0.68)
+    rgb(12 20 22 / 0.76),
+    rgb(10 18 20 / 0.7) 55%,
+    rgb(8 14 16 / 0.82)
   );
 }
 :root[data-theme='dark'] .chat-bg-dawn .chat-bg-overlay,
@@ -1854,33 +1856,33 @@ input[type='radio'] {
 :root[data-theme='dark'] .chat-bg-afternoon .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(12 24 19 / 0.56),
-    rgb(12 24 19 / 0.46) 55%,
-    rgb(8 18 14 / 0.66)
+    rgb(20 37 30 / 0.74),
+    rgb(20 37 30 / 0.68) 55%,
+    rgb(14 28 22 / 0.78)
   );
 }
 :root[data-theme='dark'] .chat-bg-sunset .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(18 16 20 / 0.52),
-    rgb(16 16 20 / 0.44) 55%,
-    rgb(10 14 18 / 0.66)
+    rgb(24 26 28 / 0.74),
+    rgb(20 24 26 / 0.68) 55%,
+    rgb(14 20 22 / 0.8)
   );
 }
 :root[data-theme='dark'] .chat-bg-evening .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(10 16 24 / 0.58),
-    rgb(10 16 22 / 0.5) 55%,
-    rgb(8 14 20 / 0.72)
+    rgb(14 22 28 / 0.76),
+    rgb(12 20 26 / 0.7) 55%,
+    rgb(10 16 22 / 0.82)
   );
 }
 :root[data-theme='dark'] .chat-bg-night .chat-bg-overlay {
   background: linear-gradient(
     180deg,
-    rgb(5 10 14 / 0.66),
-    rgb(4 10 14 / 0.58) 55%,
-    rgb(4 9 12 / 0.78)
+    rgb(8 15 18 / 0.82),
+    rgb(8 14 16 / 0.76) 55%,
+    rgb(6 11 14 / 0.88)
   );
 }
 .chat-bg-credit {
@@ -1891,7 +1893,7 @@ input[type='radio'] {
   max-width: calc(100% - 20px);
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgb(14 24 20 / 0.56);
+  background: rgb(20 37 30 / 0.44);
   color: #f5f3eb;
   font-size: 10px;
   line-height: 1.45;
@@ -1899,7 +1901,7 @@ input[type='radio'] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 .chat-window .message-area {
   position: relative;
