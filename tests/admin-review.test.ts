@@ -40,6 +40,7 @@ window.fetch = async (url, options={}) => {
 
 class BrowserPage {
   private sequence = 0;
+  private navigation = 0;
   private pending = new Map<
     number,
     {
@@ -92,10 +93,13 @@ class BrowserPage {
       await this.call('Page.removeScriptToEvaluateOnNewDocument', {
         identifier: this.source,
       });
+    const navigation = String(++this.navigation);
     this.source = String(
       (
         await this.call('Page.addScriptToEvaluateOnNewDocument', {
-          source: mockApi(role, expiry),
+          source:
+            mockApi(role, expiry) +
+            `\nwindow.reviewTestLoad=${JSON.stringify(navigation)};`,
         })
       ).identifier,
     );
@@ -107,7 +111,7 @@ class BrowserPage {
     });
     await this.call('Page.navigate', { url: origin + '/admin/guests' });
     await this.wait(
-      `document.querySelectorAll('.staff-review-trigger').length===2`,
+      `window.reviewTestLoad===${JSON.stringify(navigation)} && document.querySelectorAll('.staff-review-trigger').length===2`,
     );
   }
   async review(id = first) {
@@ -320,7 +324,7 @@ test(
         await browser.wait(`window.fixture.pending.length===1`);
         await browser.reply(200, [{ id: second, state: 'wrong guest' }]);
         await browser.wait(
-          `document.querySelector('.staff-review-dialog [role="alert"]').textContent.includes('no longer available')`,
+          `document.querySelector('.staff-review-dialog [role="alert"]')?.textContent.includes('no longer available')`,
         );
         await browser.evaluate(
           `Array.from(document.querySelectorAll('.staff-review-dialog button')).find(b=>b.textContent==='Try again').click()`,
