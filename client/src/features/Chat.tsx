@@ -799,7 +799,12 @@ export function Chat({
               id="message-input"
               rows={1}
               wrap="soft"
-              enterKeyHint="enter"
+              enterKeyHint={
+                window.matchMedia?.('(hover: none) and (pointer: coarse)')
+                  .matches
+                  ? 'enter'
+                  : 'send'
+              }
               maxLength={chat.maxMessageLength}
               disabled={!active || pending}
               value={draft}
@@ -814,6 +819,24 @@ export function Chat({
               onChange={(event) => {
                 setDraft(event.target.value);
                 chat.typingEvent(Boolean(event.target.value));
+              }}
+              onKeyDown={(event) => {
+                const touchOnly = window.matchMedia?.(
+                  '(hover: none) and (pointer: coarse)',
+                ).matches;
+                if (
+                  !touchOnly &&
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.ctrlKey &&
+                  !event.altKey &&
+                  !event.metaKey &&
+                  !event.nativeEvent.isComposing &&
+                  event.keyCode !== 229
+                ) {
+                  event.preventDefault();
+                  void send();
+                }
               }}
             />
             <button
