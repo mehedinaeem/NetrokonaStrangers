@@ -292,10 +292,31 @@ export function Chat({
                 {status}
               </p>
             </div>
-            <SaveStranger
-              conversationId={chat.room?.conversationId}
-              connected={chat.connected}
-            />
+            <div className="chat-header-actions">
+              <SaveStranger
+                conversationId={chat.room?.conversationId}
+                connected={chat.connected}
+              />
+              <button
+                type="button"
+                className="chat-header-next"
+                disabled={
+                  !hasRoom ||
+                  !chat.connected ||
+                  pending ||
+                  Boolean(platform?.maintenance)
+                }
+                aria-label={t('Next stranger', 'পরের আলাপসঙ্গী')}
+                title={t('Next stranger', 'পরের আলাপসঙ্গী')}
+                onClick={() => {
+                  if (preferences.values.confirmNext) setDialog('next');
+                  else void chat.skip();
+                }}
+              >
+                <Icon name="next" size={16} />
+                <span>{t('Next', 'পরের জন')}</span>
+              </button>
+            </div>
             <details
               className="chat-menu"
               ref={menu}
@@ -346,22 +367,6 @@ export function Chat({
                   </button>
                 )}
                 <div className="chat-menu-actions">
-                  <button
-                    className="button secondary"
-                    disabled={
-                      !hasRoom ||
-                      !chat.connected ||
-                      pending ||
-                      Boolean(platform?.maintenance)
-                    }
-                    onClick={() => {
-                      if (preferences.values.confirmNext) setDialog('next');
-                      else void chat.skip();
-                    }}
-                  >
-                    <Icon name="next" size={16} />
-                    {t('Next stranger', 'পরের আলাপসঙ্গী')}
-                  </button>
                   <button
                     className="text-link"
                     disabled={!hasRoom && !waiting}
