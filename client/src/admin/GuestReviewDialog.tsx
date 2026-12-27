@@ -83,6 +83,7 @@ export function GuestReviewDialog({
         const row = page.rows.find((item) => item.id === guestId);
         if (!row) throw new Error('This guest session is no longer available.');
         setGuest(row);
+        setLoading(false);
       })
       .catch((cause: unknown) => {
         if (!active || controller.signal.aborted) return;
@@ -94,10 +95,10 @@ export function GuestReviewDialog({
               ? cause.message
               : 'Could not load guest details.',
           );
+        setLoading(false);
       })
       .finally(() => {
         window.clearTimeout(timeout);
-        if (active) setLoading(false);
       });
     return () => {
       active = false;

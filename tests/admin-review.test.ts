@@ -169,7 +169,16 @@ class BrowserPage {
   async wait(expression: string) {
     const deadline = Date.now() + 6000;
     while (Date.now() < deadline) {
-      if (await this.evaluate<boolean>(expression)) return;
+      try {
+        if (await this.evaluate<boolean>(expression)) return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '';
+        if (
+          !message.includes('Execution context was destroyed') &&
+          !message.includes('Cannot find context')
+        )
+          throw error;
+      }
       await delay(25);
     }
     throw new Error(`Browser condition did not become true: ${expression}`);
@@ -205,7 +214,7 @@ class BrowserPage {
       `document.querySelector('[data-review-id="${id}"]').focus();document.querySelector('[data-review-id="${id}"]').click()`,
     );
     await this.wait(
-      `!!document.querySelector('.staff-review-dialog[open]') && window.fixture.pending.length>0`,
+      `!!document.querySelector('.staff-review-dialog[open]') && window.fixture.pending.some((entry)=>entry.id===${JSON.stringify(id)} && !entry.signal?.aborted)`,
     );
   }
   async reply(status = 200, rows?: unknown[]) {
