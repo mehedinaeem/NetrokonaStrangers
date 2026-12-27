@@ -428,14 +428,14 @@ export function Chat({
                       {scene.photo.license}
                     </a>
                     <br />
-                    
                   </details>
                 </div>
-              
+
                 <time className="chat-menu-duration">
                   {t('Conversation duration', 'আলাপের সময়কাল')} ·{' '}
                   {formatDuration(elapsed, language)}
-                </time><br />
+                </time>
+                <br />
                 <a className="text-link" href="#/guidelines">
                   {t('Safety & guidelines', 'নিরাপত্তা ও নিয়ম')}
                 </a>
