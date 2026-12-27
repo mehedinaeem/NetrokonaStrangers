@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { startChrome, type ChromeConnection } from './chrome.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
 
@@ -308,36 +306,11 @@ window.fetch = async (url, options={}) => {
 };`;
 
 class BrowserPage {
-  private sequence = 0;
   private navigation = 0;
-  private pending = new Map<
-    number,
-    {
-      resolve: (value: Record<string, unknown>) => void;
-      reject: (error: Error) => void;
-    }
-  >();
   private source: string | undefined;
-  constructor(private socket: WebSocket) {
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(String(event.data)) as {
-        id?: number;
-        result?: Record<string, unknown>;
-        error?: unknown;
-      };
-      if (!message.id) return;
-      const entry = this.pending.get(message.id);
-      this.pending.delete(message.id);
-      if (message.error)
-        entry?.reject(new Error(JSON.stringify(message.error)));
-      else entry?.resolve(message.result ?? {});
-    });
-  }
+  constructor(private connection: ChromeConnection) {}
   call(method: string, params: Record<string, unknown> = {}) {
-    return new Promise<Record<string, unknown>>((resolve, reject) => {
-      this.pending.set(++this.sequence, { resolve, reject });
-      this.socket.send(JSON.stringify({ id: this.sequence, method, params }));
-    });
+    return this.connection.call(method, params);
   }
   async evaluate<T>(expression: string): Promise<T> {
     const data = await this.call('Runtime.evaluate', {
@@ -411,41 +384,12 @@ class BrowserPage {
     );
     await this.wait(`!document.querySelector('.staff-review-dialog')`);
   }
-  dispose() {
-    this.socket.close();
-  }
-}
-async function chromeBinary() {
-  for (const path of [
-    process.env.CHROME_BIN,
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ]) {
-    if (!path) continue;
-    try {
-      await access(path);
-      return path;
-    } catch {
-      /* Try the next installed browser. */
-    }
-  }
-  throw new Error(
-    'Admin UI tests require Chrome/Chromium. Install it or set CHROME_BIN.',
-  );
-}
-async function stop(child: ChildProcess | undefined) {
-  if (!child || child.exitCode !== null) return;
-  const exited = once(child, 'exit');
-  child.kill('SIGTERM');
-  await exited;
 }
 
 test(
   'admin guest Review interactions preserve privacy and work across layouts',
   { timeout: 90000 },
   async (t) => {
-    const directory = await mkdtemp(join(tmpdir(), 'netrokona-admin-ui-'));
     const vite = await createViteServer({
       configFile: resolve('client/vite.config.ts'),
       root: resolve('client'),
@@ -453,6 +397,10 @@ test(
       plugins: [
         {
           name: 'admin-test-entry',
+          configResolved(config) {
+            // Vite drops null overrides while merging the shared config.
+            config.server.watch = null;
+          },
           configureServer(server) {
             server.middlewares.use(async (req, res, next) => {
               if (!req.url?.startsWith('/admin/')) return next();
@@ -467,71 +415,26 @@ test(
         },
       ],
     });
+    assert.equal(vite.config.server.watch, null);
     const server = createServer(vite.middlewares);
-    const resources: { chrome?: ChildProcess; page?: BrowserPage } = {};
+    const resources: { chrome?: Awaited<ReturnType<typeof startChrome>> } = {};
     t.after(async () => {
-      resources.page?.dispose();
-      await stop(resources.chrome);
+      await resources.chrome?.stop();
       await vite.environments.client.depsOptimizer?.scanProcessing;
       await vite.environments.client.waitForRequestsIdle();
       await vite.close();
       await new Promise<void>((done) => server.close(() => done()));
-      // Chrome helpers may finish cache writes just after the main process exits.
-      await rm(directory, {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 100,
-      });
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
     const origin = `http://127.0.0.1:${address.port}`;
-    resources.chrome = spawn(
-      await chromeBinary(),
-      [
-        '--headless',
-        '--no-sandbox',
-        '--disable-gpu',
-        '--no-first-run',
-        '--remote-debugging-port=0',
-        '--remote-debugging-address=127.0.0.1',
-        `--user-data-dir=${directory}`,
-        'about:blank',
-      ],
-      { stdio: 'ignore' },
+    resources.chrome = await startChrome();
+    console.info(
+      `Admin UI browser: ${resources.chrome.version} (${resources.chrome.executable}); private debugging pipe`,
     );
-    let port = '';
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      try {
-        port = (
-          await readFile(join(directory, 'DevToolsActivePort'), 'utf8')
-        ).split('\n')[0]!;
-        break;
-      } catch {
-        await delay(30);
-      }
-    }
-    assert.ok(port, 'Chrome must start its local debugging endpoint');
-    const targets = (await (
-      await fetch(`http://127.0.0.1:${port}/json`)
-    ).json()) as { type: string; webSocketDebuggerUrl: string }[];
-    const socket = new WebSocket(
-      targets.find((target) => target.type === 'page')!.webSocketDebuggerUrl,
-    );
-    await new Promise<void>((resolve, reject) => {
-      socket.addEventListener('open', () => resolve(), { once: true });
-      socket.addEventListener(
-        'error',
-        () => reject(new Error('Could not connect to local browser')),
-        { once: true },
-      );
-    });
-    const browser = new BrowserPage(socket);
-    resources.page = browser;
+    const browser = new BrowserPage(resources.chrome);
     await browser.call('Page.enable');
     await t.test(
       'desktop Review opens immediately, loads metadata only, traps focus and restores the trigger',

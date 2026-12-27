@@ -18,7 +18,7 @@ async function production() {
   // Real database startup/migrations are covered by the separate PostgreSQL CI job.
   const env = parseEnv({
     NODE_ENV: 'production',
-    APP_ORIGIN: 'https://netrokona.example',
+    APP_ORIGIN: 'https://netrochat.live',
     DATABASE_URL: 'postgresql://unused.invalid/not_used',
     TRUST_PROXY_HOPS: '1',
   });
@@ -28,6 +28,19 @@ async function production() {
   const base = await listen(server);
   const headers = { 'x-forwarded-proto': 'https' };
   try {
+    const health = await fetch(base + '/api/health', {
+      headers: { ...headers, Origin: env.APP_ORIGIN },
+    });
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).status, 'ok');
+    const oldOrigin = await fetch(base + '/api/health', {
+      headers: { ...headers, Origin: 'https://previous-app.herokuapp.com' },
+    });
+    assert.equal(
+      oldOrigin.status,
+      403,
+      'Custom-domain migration must preserve exact production origin checks',
+    );
     const response = await fetch(base + '/', { headers });
     assert.equal(response.status, 200);
     const html = await response.text();
@@ -79,6 +92,16 @@ async function development() {
   const vite = await createViteServer({
     configFile: resolve('client/vite.config.ts'),
     root: resolve('client'),
+    plugins: [
+      {
+        name: 'one-shot-smoke-server',
+        configResolved(config) {
+          // Null inline overrides are discarded during Vite config merging.
+          // Apply this after resolution, before the core creates its watcher.
+          config.server.watch = null;
+        },
+      },
+    ],
     server: {
       host: '127.0.0.1',
       port: 0,
@@ -89,6 +112,7 @@ async function development() {
       proxy: { '/api': backend, '/socket.io': { target: backend, ws: true } },
     },
   });
+  assert.equal(vite.config.server.watch, null);
   let client;
   try {
     await vite.listen();

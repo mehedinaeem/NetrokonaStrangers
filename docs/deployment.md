@@ -72,6 +72,14 @@ In **Settings → Environments**, create a `production` environment, restrict de
 
 Protect `main`: require pull requests and the two CI checks above; disallow force pushes. Do not enable a second automatic deployment path in Heroku's GitHub integration at the same time as this workflow. Leave `HEROKU_APP_NAME` unset until account configuration is complete; CI works while deployment is intentionally skipped.
 
+## Changing the public domain
+
+The deployment script accepts an exact HTTPS origin such as `https://netrochat.live`; its Heroku API app name and source upload do not depend on that public hostname. It checks HTTPS health on `HEROKU_APP_ORIGIN`, sends that exact Origin header and rejects redirects. The deployment contract tests simulate a full custom-domain release, and the compiled production smoke test verifies the custom origin is accepted while an old origin is rejected.
+
+After DNS routing and Heroku certificates are ready, the operator must set Heroku `APP_ORIGIN` and the GitHub Actions `HEROKU_APP_ORIGIN` variable to the same canonical origin, without a trailing slash. Certificates alone do not change API/WebSocket origin authorization. Do not add a broad origin allowlist or disable TLS verification. Keep `HEROKU_APP_NAME`, the database, all encryption keys and migration approval settings attached to the existing app. A custom-domain change does not require a database migration. Host-only guest/Saved cookies are scoped to their existing hostname; a new hostname starts a separate browser cookie context and cannot recover old identities by copying credentials.
+
+Chrome UI tests use executable discovery (`X_OK`, PATH or an explicit `CHROME_BIN`), `--headless=new`, a shared-memory fallback for small CI `/dev/shm` volumes and a unique temporary profile per process. Chrome DevTools Protocol runs over inherited private pipes: no debugging TCP port or `DevToolsActivePort` file is needed. Startup verifies browser version and an attached page session within 30 seconds. Errors include the selected executable, process exit status and at most 8 KiB of Chrome stderr. Shutdown terminates the owned process group, escalates after two seconds if stuck and removes its profile with bounded retries. Dedicated lifecycle tests cover invalid executables, delayed readiness, early exit and stuck-process/helper cleanup. No browser or authorization tests are skipped. The one-shot Vite servers apply `watch=null` after configuration resolution because Vite drops null inline overrides during merging; this prevents filesystem watchers from surviving smoke-test shutdown. Development HMR configuration is unchanged.
+
 ## First deploy and reviewed migrations
 
 The `Procfile` defines:

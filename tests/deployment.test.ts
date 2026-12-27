@@ -123,3 +123,71 @@ test('local CI gate refuses missing or nonlocal databases before running checks 
     }
   }
 });
+
+test('deployment accepts the custom HTTPS domain and keeps migration approval and credentials separate', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const run = promisify(execFile);
+  const sha = (await run('git', ['rev-parse', 'HEAD'])).stdout.trim();
+  const secret = 'fixture-only-deployment-token';
+  const env = {
+    PATH: process.env.PATH,
+    GITHUB_ACTIONS: 'true',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_SHA: sha,
+    GITHUB_REPOSITORY: 'mehedinaeem/NetrokonaStrangers',
+    HEROKU_APP_NAME: 'netrokona-test-app',
+    HEROKU_API_KEY: secret,
+    HEROKU_APP_ORIGIN: 'https://netrochat.live',
+    APPROVE_MIGRATIONS: 'false',
+  };
+  const result = await run(
+    process.execPath,
+    [
+      '--import',
+      './tests/fixtures/heroku-deploy-fetch.mjs',
+      'scripts/heroku-deploy.mjs',
+    ],
+    { env },
+  );
+  assert.match(
+    result.stdout,
+    /Verified commit deployed; HTTPS health check passed/,
+  );
+  const events = JSON.parse(
+    result.stdout.split('DEPLOYMENT_REQUESTS=')[1]!.trim(),
+  ) as { url: string; method: string; origin: string | null }[];
+  assert.ok(
+    events.some(
+      (event) =>
+        event.url === 'https://netrochat.live/api/health' &&
+        event.origin === 'https://netrochat.live',
+    ),
+  );
+  assert.ok(
+    !events.some((event) => /config-vars|database|migration/.test(event.url)),
+  );
+  assert.ok(!(result.stdout + result.stderr).includes(secret));
+  for (const origin of [
+    'http://netrochat.live',
+    'https://netrochat.live/',
+    'https://netrochat.live/path',
+    'https://operator:fixture@netrochat.live',
+    'https://netrochat.live?next=1',
+  ]) {
+    await assert.rejects(
+      () =>
+        run(process.execPath, ['scripts/heroku-deploy.mjs'], {
+          env: { ...env, HEROKU_APP_ORIGIN: origin },
+        }),
+      (error) => {
+        const result = error as { stderr: string; code: number };
+        assert.equal(result.code, 1);
+        assert.match(result.stderr, /exact HTTPS origin/);
+        assert.ok(!result.stderr.includes(secret));
+        return true;
+      },
+    );
+  }
+});
