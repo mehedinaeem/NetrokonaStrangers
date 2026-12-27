@@ -251,7 +251,7 @@ export function Saved({
                           ? t('Blocked', 'ব্লক করা')
                           : s.mutual
                             ? s.online
-                              ? t('Online', 'অনলাইন')
+                              ? t('Online', 'একটিভ')
                               : t('Offline', 'অফলাইন')
                             : t('Pending', 'অপেক্ষায়')}
                       </p>

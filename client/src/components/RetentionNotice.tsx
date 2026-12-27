@@ -24,11 +24,7 @@ export function RetentionNotice({
               )
             : t(policy.noticeEn, policy.noticeBn)}
         </p>
-        {compact && (
-          <a className="text-link" href="#/privacy">
-            {t('Full privacy notice', 'সম্পূর্ণ গোপনীয়তার নোটিশ')}
-          </a>
-        )}
+        
       </details>
     );
   return (

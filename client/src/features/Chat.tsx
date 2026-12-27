@@ -229,7 +229,7 @@ export function Chat({
   const status = !chat.connected
     ? t('Not connected', 'সংযোগ নেই')
     : chat.status.state === 'MATCHED'
-      ? t('Connected', 'সংযুক্ত')
+      ? t('Connected', 'একটিভ')
       : chat.status.state === 'RECONNECTING'
         ? t('Stranger reconnecting…', 'আলাপসঙ্গী আবার সংযুক্ত হচ্ছেন…')
         : waiting
