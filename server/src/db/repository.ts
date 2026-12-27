@@ -1,3 +1,5 @@
+import { addCounts, cleanupCounts } from '../modules/analytics/store.js';
+import type { Delta } from '../modules/analytics/metrics.js';
 import { reportSeverity } from '../modules/moderation/service.js';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
@@ -77,6 +79,7 @@ export class Repository {
         throw new Error('Production database role must enforce row security');
     }
     await this.configure();
+    await this.db.transaction((tx) => addCounts(tx, new Date(), {}));
     await this.db
       .update(s.guestSessions)
       .set({ revokedAt: new Date() })
@@ -104,9 +107,15 @@ export class Repository {
         })
         .onConflictDoNothing()
         .returning({ id: s.guestSessions.id });
-      if (inserted.length)
+      if (inserted.length) {
         await this.aggregate(tx, new Date(session.createdAt), 'guest_count');
-      else
+        await addCounts(tx, new Date(session.createdAt), {
+          guest_sessions: 1,
+          ...(this.env.SAVED_STRANGERS_ENABLED === 'true'
+            ? {}
+            : { new_sessions: 1 }),
+        });
+      } else
         await tx
           .update(s.guestSessions)
           .set({ expiresAt: new Date(session.expiresAt) })
@@ -129,6 +138,7 @@ export class Repository {
       await tx.execute(
         sql`INSERT INTO daily_analytics(day,active_guest_count,peak_concurrency) VALUES(${today},${guest.day === today ? 0 : 1},${concurrency}) ON CONFLICT(day) DO UPDATE SET active_guest_count=least(2147483647,daily_analytics.active_guest_count+${guest.day === today ? 0 : 1}),peak_concurrency=greatest(daily_analytics.peak_concurrency,${concurrency})`,
       );
+      await addCounts(tx, new Date(), {}, concurrency);
     });
   }
   async revoke(id: string) {
@@ -160,6 +170,9 @@ export class Repository {
           sql`UPDATE guest_sessions SET conversation_count=conversation_count+1,last_active_at=${new Date(room.startedAt)} WHERE id IN (${room.members[0]},${room.members[1]})`,
         );
         await this.aggregate(tx, new Date(room.startedAt), 'chat_count');
+        await addCounts(tx, new Date(room.startedAt), {
+          conversations_started: 1,
+        });
       }
     });
   }
@@ -176,9 +189,19 @@ export class Repository {
         .where(
           and(eq(s.chatSessions.id, room.id), isNull(s.chatSessions.endedAt)),
         )
-        .returning({ id: s.chatSessions.id });
-      if (changed.length)
+        .returning({
+          id: s.chatSessions.id,
+          messages: s.chatSessions.messageCount,
+        });
+      if (changed.length) {
         await this.aggregate(tx, new Date(at), 'duration_seconds', duration);
+        await addCounts(tx, new Date(at), {
+          conversations_ended: 1,
+          successful_conversations: changed[0]!.messages > 0 ? 1 : 0,
+          duration_seconds: duration,
+          duration_samples: 1,
+        });
+      }
     });
   }
   async message(data: {
@@ -246,6 +269,7 @@ export class Repository {
         sql`UPDATE guest_sessions SET message_count=message_count+1,last_active_at=${new Date(data.sentAt)} WHERE id=${data.sender}`,
       );
       await this.aggregate(tx, new Date(data.sentAt), 'message_count');
+      await addCounts(tx, new Date(data.sentAt), { accepted_messages: 1 });
     });
   }
   async report(
@@ -292,6 +316,7 @@ export class Repository {
           sql`UPDATE reports r SET saved_conversation_id=c.id,reporter_identity_id=a.identity_id,target_identity_id=b.identity_id FROM saved_conversations c,saved_guest_bindings a,saved_guest_bindings b WHERE r.id=${report!.id} AND c.id=${roomId} AND a.guest_id=${reporter} AND b.guest_id=${target}`,
         );
       await this.aggregate(tx, new Date(), 'report_count');
+      await addCounts(tx, new Date(), { reports: 1 });
       return report!.id;
     });
   }
@@ -336,6 +361,7 @@ export class Repository {
         reason,
         expiresAt: new Date(Date.now() + days(this.env.AUDIT_RETENTION_DAYS)),
       });
+      await addCounts(tx, new Date(), { restrictions: 1 });
     });
   }
   private async audit(
@@ -703,9 +729,38 @@ export class Repository {
         'moderate_report',
         'allowed',
       );
+      await addCounts(tx, new Date(), {
+        resolved_reports: 1,
+        restrictions: ['banned', 'restricted'].includes(decision) ? 1 : 0,
+      });
       return ['banned', 'restricted'].includes(decision)
         ? report.targetGuestId
         : null;
+    });
+  }
+  async count(delta: Delta, at = new Date()) {
+    await this.db.transaction((tx) => addCounts(tx, at, delta));
+  }
+  async delivery(conversationId: string, count: number) {
+    if (!Number.isSafeInteger(count) || count < 0)
+      throw new AppError(400, 'INVALID_INPUT');
+    await this.db.transaction(async (tx) => {
+      const result = await tx.execute<{
+        delivered_count: number;
+        message_count: number;
+      }>(
+        sql`SELECT delivered_count,message_count FROM chat_sessions WHERE id=${conversationId} FOR UPDATE`,
+      );
+      const row = result.rows[0];
+      if (!row) return;
+      const target = Math.min(count, row.message_count);
+      if (target <= row.delivered_count) return;
+      await tx.execute(
+        sql`UPDATE chat_sessions SET delivered_count=${target} WHERE id=${conversationId}`,
+      );
+      await addCounts(tx, new Date(), {
+        delivered_messages: target - row.delivered_count,
+      });
     });
   }
   async cleanup() {
@@ -752,6 +807,7 @@ export class Repository {
         .where(
           sql`${s.dailyAnalytics.day} < ${new Date(Date.now() - days(this.env.ANALYTICS_RETENTION_DAYS)).toISOString().slice(0, 10)}::date`,
         );
+      await cleanupCounts(tx, this.env.ANALYTICS_RETENTION_DAYS);
       return deleted;
     });
   }

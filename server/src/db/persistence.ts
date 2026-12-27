@@ -13,6 +13,9 @@ export class Persistence {
     readonly repository: Repository,
     private log: Logger,
   ) {}
+  status() {
+    return { pendingWrites: this.pending, writesAvailable: !this.failed };
+  }
   assertAvailable() {
     if (this.failed || this.pending >= 500) throw new AppError(503, 'CAPACITY');
   }

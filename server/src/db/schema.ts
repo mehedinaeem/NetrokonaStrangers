@@ -2,6 +2,8 @@ import { REPORT_REASONS } from '@nazrul-stranger/shared';
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
+  bigint,
+  primaryKey,
   uuid,
   text,
   timestamp,
@@ -85,6 +87,7 @@ export const chatSessions = pgTable(
     lastActivityAt: time('last_activity_at').notNull(),
     durationSeconds: integer('duration_seconds').notNull().default(0),
     messageCount: integer('message_count').notNull().default(0),
+    deliveredCount: integer('delivered_count').notNull().default(0),
     endReason: text('end_reason'),
     retentionMode: text('retention_mode', { enum: ['disabled', 'moderation'] })
       .notNull()
@@ -104,6 +107,10 @@ export const chatSessions = pgTable(
     check(
       'chat_participants',
       sql`${t.firstGuestId} IS NULL OR ${t.secondGuestId} IS NULL OR ${t.firstGuestId} <> ${t.secondGuestId}`,
+    ),
+    check(
+      'chat_delivered_bounds',
+      sql`${t.deliveredCount} BETWEEN 0 AND ${t.messageCount}`,
     ),
     check('chat_mode', sql`${t.retentionMode} IN ('disabled','moderation')`),
   ],
@@ -525,6 +532,99 @@ export const savedInvitations = pgTable(
     check(
       'saved_invitation_bounds',
       sql`${t.sender}<>${t.recipient} AND ${t.expiresAt}>${t.createdAt} AND ${t.expiresAt}<=${t.createdAt}+interval '60 seconds'`,
+    ),
+  ],
+);
+
+// Bounded non-identifying rollups; lifetime is one fixed row, not an event ledger.
+export const analyticsBuckets = pgTable(
+  'analytics_buckets',
+  {
+    kind: text('kind', { enum: ['hour', 'day', 'lifetime'] }).notNull(),
+    bucket: time('bucket').notNull(),
+    observedFrom: time('observed_from').notNull().defaultNow(),
+    peak_concurrency: integer('peak_concurrency').notNull().default(0),
+    visits: bigint('visits', { mode: 'number' }).notNull().default(0),
+    guest_sessions: bigint('guest_sessions', { mode: 'number' })
+      .notNull()
+      .default(0),
+    new_sessions: bigint('new_sessions', { mode: 'number' })
+      .notNull()
+      .default(0),
+    returning_sessions: bigint('returning_sessions', { mode: 'number' })
+      .notNull()
+      .default(0),
+    mobile_visits: bigint('mobile_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    desktop_visits: bigint('desktop_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    tablet_visits: bigint('tablet_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    unknown_visits: bigint('unknown_visits', { mode: 'number' })
+      .notNull()
+      .default(0),
+    conversations_started: bigint('conversations_started', { mode: 'number' })
+      .notNull()
+      .default(0),
+    conversations_ended: bigint('conversations_ended', { mode: 'number' })
+      .notNull()
+      .default(0),
+    successful_conversations: bigint('successful_conversations', {
+      mode: 'number',
+    })
+      .notNull()
+      .default(0),
+    accepted_messages: bigint('accepted_messages', { mode: 'number' })
+      .notNull()
+      .default(0),
+    delivered_messages: bigint('delivered_messages', { mode: 'number' })
+      .notNull()
+      .default(0),
+    read_messages: bigint('read_messages', { mode: 'number' })
+      .notNull()
+      .default(0),
+    match_attempts: bigint('match_attempts', { mode: 'number' })
+      .notNull()
+      .default(0),
+    failed_matches: bigint('failed_matches', { mode: 'number' })
+      .notNull()
+      .default(0),
+    wait_total_ms: bigint('wait_total_ms', { mode: 'number' })
+      .notNull()
+      .default(0),
+    wait_samples: bigint('wait_samples', { mode: 'number' })
+      .notNull()
+      .default(0),
+    duration_seconds: bigint('duration_seconds', { mode: 'number' })
+      .notNull()
+      .default(0),
+    duration_samples: bigint('duration_samples', { mode: 'number' })
+      .notNull()
+      .default(0),
+    reports: bigint('reports', { mode: 'number' }).notNull().default(0),
+    restrictions: bigint('restrictions', { mode: 'number' })
+      .notNull()
+      .default(0),
+    resolved_reports: bigint('resolved_reports', { mode: 'number' })
+      .notNull()
+      .default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.bucket] }),
+    check(
+      'analytics_bucket_kind',
+      sql`${t.kind} IN ('hour','day','lifetime') AND (${t.kind}<>'lifetime' OR ${t.bucket}='2000-01-01T00:00:00Z'::timestamptz) AND (${t.kind}='lifetime' OR ${t.bucket} BETWEEN '2020-01-01'::timestamptz AND '2100-01-01'::timestamptz)`,
+    ),
+    check(
+      'analytics_bucket_alignment',
+      sql`(${t.kind}<>'hour' OR date_trunc('hour',${t.bucket} AT TIME ZONE 'UTC')=${t.bucket} AT TIME ZONE 'UTC') AND (${t.kind}<>'day' OR date_trunc('day',${t.bucket} AT TIME ZONE 'Asia/Dhaka')=${t.bucket} AT TIME ZONE 'Asia/Dhaka')`,
+    ),
+    check(
+      'analytics_counter_bounds',
+      sql`${t.peak_concurrency} BETWEEN 0 AND 2000 AND ${t.visits} BETWEEN 0 AND 9007199254740991 AND ${t.guest_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.new_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.returning_sessions} BETWEEN 0 AND 9007199254740991 AND ${t.mobile_visits} BETWEEN 0 AND 9007199254740991 AND ${t.desktop_visits} BETWEEN 0 AND 9007199254740991 AND ${t.tablet_visits} BETWEEN 0 AND 9007199254740991 AND ${t.unknown_visits} BETWEEN 0 AND 9007199254740991 AND ${t.conversations_started} BETWEEN 0 AND 9007199254740991 AND ${t.conversations_ended} BETWEEN 0 AND 9007199254740991 AND ${t.successful_conversations} BETWEEN 0 AND 9007199254740991 AND ${t.accepted_messages} BETWEEN 0 AND 9007199254740991 AND ${t.delivered_messages} BETWEEN 0 AND 9007199254740991 AND ${t.read_messages} BETWEEN 0 AND 9007199254740991 AND ${t.match_attempts} BETWEEN 0 AND 9007199254740991 AND ${t.failed_matches} BETWEEN 0 AND 9007199254740991 AND ${t.wait_total_ms} BETWEEN 0 AND 9007199254740991 AND ${t.wait_samples} BETWEEN 0 AND 9007199254740991 AND ${t.duration_seconds} BETWEEN 0 AND 9007199254740991 AND ${t.duration_samples} BETWEEN 0 AND 9007199254740991 AND ${t.reports} BETWEEN 0 AND 9007199254740991 AND ${t.restrictions} BETWEEN 0 AND 9007199254740991 AND ${t.resolved_reports} BETWEEN 0 AND 9007199254740991`,
     ),
   ],
 );

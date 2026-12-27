@@ -44,6 +44,12 @@ export class Runtime {
   readonly moderation: Moderation;
   readonly analytics = new Analytics();
   readonly limiter: RateLimiter;
+  private countTimer?: ReturnType<typeof setTimeout>;
+  private pendingCounts = new Map<
+    string,
+    { at: Date; delta: import('../modules/analytics/metrics.js').Delta }
+  >();
+  droppedAnalyticsBatches = 0;
   private recentPairs = new Map<
     string,
     { conversationId: string; peer: string; expiresAt: number }
@@ -158,7 +164,49 @@ export class Runtime {
     this.limiter = new RateLimiter(now);
     this.sessions.onRemove = (id, reason) => this.terminate(id, reason);
     this.administration = new AdminService(this);
-    this.matchmaking.onWaitSample = (ms) => this.analytics.observeWait(ms);
+    this.matchmaking.onWaitSample = (ms) => {
+      this.analytics.observeWait(ms);
+      this.count({
+        wait_total_ms: Math.max(0, Math.floor(ms)),
+        wait_samples: 1,
+      });
+    };
+    this.matchmaking.onAttempt = () => this.count({ match_attempts: 1 });
+    this.matchmaking.onUnsuccessful = () => this.count({ failed_matches: 1 });
+  }
+  count(delta: import('../modules/analytics/metrics.js').Delta) {
+    if (!this.persistence || this.closing) return;
+    const at = new Date();
+    const hour = at.toISOString().slice(0, 13);
+    let batch = this.pendingCounts.get(hour);
+    if (!batch) {
+      if (this.pendingCounts.size >= 2) this.flushCounts();
+      batch = { at, delta: {} };
+      this.pendingCounts.set(hour, batch);
+    }
+    for (const [key, value] of Object.entries(delta)) {
+      const metric = key as keyof typeof delta;
+      batch.delta[metric] = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        (batch.delta[metric] ?? 0) + (value ?? 0),
+      );
+    }
+    if (!this.countTimer) {
+      this.countTimer = setTimeout(() => this.flushCounts(), 5000);
+      this.countTimer.unref();
+    }
+  }
+  private flushCounts() {
+    if (this.countTimer) clearTimeout(this.countTimer);
+    this.countTimer = undefined;
+    for (const batch of this.pendingCounts.values())
+      void this.persistence!.run(() =>
+        this.persistence!.repository.count(batch.delta, batch.at),
+      ).catch(() => {
+        this.droppedAnalyticsBatches++;
+        this.log('error', 'aggregate_batch_not_committed');
+      });
+    this.pendingCounts.clear();
   }
   attach(io: AppIO) {
     this.io = io;
@@ -402,6 +450,15 @@ export class Runtime {
       await this.persistence!.run(() =>
         this.saved!.repository.receipt(socket.data.guestId, conversationId, id),
       );
+    if (this.persistence && !this.saved) {
+      const delivered = this.chat.deliveryCount(
+        socket.data.guestId,
+        conversationId,
+      );
+      await this.persistence.run(() =>
+        this.persistence!.repository.delivery(conversationId, delivered),
+      );
+    }
     this.authorize(socket);
     if (this.chat.get(socket.data.guestId)?.id !== conversationId)
       throw new AppError(409, 'NOT_MATCHED');
@@ -611,6 +668,7 @@ export class Runtime {
   shutdown() {
     if (this.closing) return;
     this.closing = true;
+    this.flushCounts();
     if (this.timer) clearInterval(this.timer);
     if (this.presenceTimer) clearTimeout(this.presenceTimer);
     this.sessions.clear();

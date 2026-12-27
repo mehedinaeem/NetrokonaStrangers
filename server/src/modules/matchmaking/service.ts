@@ -26,6 +26,8 @@ export class Matchmaking {
   private waiting = new RandomPool();
   private byInterest = new Map<Interest, RandomPool>();
   private cursor = 0;
+  onAttempt: () => void = () => {};
+  onUnsuccessful: () => void = () => {};
   onWaitSample: (ms: number) => void = () => {};
   constructor(
     readonly rooms: Chat,
@@ -103,6 +105,7 @@ export class Matchmaking {
   disconnect(id: string) {
     const entry = this.guests.get(id);
     if (!entry || entry.reconnectUntil !== undefined) return;
+    const wasWaiting = entry.state === 'WAITING';
     this.removeWaiting(id);
     if (this.rooms.get(id)) {
       entry.reconnectUntil = this.now() + this.options.reconnectGraceMs;
@@ -117,7 +120,10 @@ export class Matchmaking {
         reason: 'disconnected',
         temporary: true,
       });
-    } else this.transition(id, 'DISCONNECTED');
+    } else {
+      this.transition(id, 'DISCONNECTED');
+      if (wasWaiting) this.onUnsuccessful();
+    }
   }
   join(id: string, interests: Interest[]) {
     interests = normalizeInterests(interests);
@@ -145,6 +151,7 @@ export class Matchmaking {
       pool.add(id);
     }
     this.transition(id, 'WAITING');
+    this.onAttempt();
     this.notify(id, 'matchmaking:waiting', { since: entry.since });
     this.tryMatch(id);
   }
@@ -244,6 +251,7 @@ export class Matchmaking {
       this.connected(id) ? 'IDLE' : 'DISCONNECTED',
       'cancelled',
     );
+    this.onUnsuccessful();
   }
   skip(id: string, expectedConversationId: string) {
     if (this.rooms.get(id)?.id !== expectedConversationId) return;
@@ -296,6 +304,7 @@ export class Matchmaking {
           this.connected(id) ? 'IDLE' : 'DISCONNECTED',
           'timeout',
         );
+        this.onUnsuccessful();
       }
     }
     // Bounded per-tick matching work; rotate the starting point so a blocked group cannot starve later guests.

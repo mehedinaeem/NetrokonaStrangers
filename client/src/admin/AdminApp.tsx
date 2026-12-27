@@ -9,6 +9,8 @@ import {
 import { Brand } from '../components/Brand';
 import { request, AdminError, type Staff, type Row, type Page } from './api';
 import './admin.css';
+import { AnalyticsDashboard } from './AnalyticsDashboard';
+import { RecordReviewDialog } from './RecordReviewDialog';
 import { GuestReviewDialog } from './GuestReviewDialog';
 type Tab =
   | 'overview'
@@ -43,80 +45,6 @@ function format(value: unknown): string {
   if (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value))
     return new Date(value).toLocaleString();
   return String(value);
-}
-function Chart({
-  rows,
-  label,
-  keyName,
-  labelKey,
-}: {
-  rows: Row[];
-  label: string;
-  keyName: string;
-  labelKey: string;
-}) {
-  const max = Math.max(1, ...rows.map((r) => Number(r[keyName] ?? 0)));
-  return (
-    <figure className="admin-chart">
-      <figcaption>{label}</figcaption>
-      {rows.length ? (
-        <>
-          <svg viewBox="0 0 640 180" role="img" aria-label={label}>
-            <line
-              x1="0"
-              y1="150"
-              x2="640"
-              y2="150"
-              stroke="currentColor"
-              opacity=".2"
-            />
-            {rows.map((row, i) => {
-              const w = 620 / rows.length;
-              const h = (Number(row[keyName] ?? 0) / max) * 125;
-              return (
-                <g key={String(row[labelKey])}>
-                  <rect
-                    x={10 + i * w}
-                    y={150 - h}
-                    width={Math.max(2, w - 6)}
-                    height={h}
-                    fill="currentColor"
-                  >
-                    <title>
-                      {String(row[labelKey])}: {format(row[keyName])}
-                    </title>
-                  </rect>
-                  {(rows.length < 10 ||
-                    i % Math.ceil(rows.length / 6) === 0) && (
-                    <text
-                      x={10 + i * w}
-                      y="172"
-                      fontSize="10"
-                      fill="currentColor"
-                    >
-                      {String(row[labelKey]).slice(5, 13).replace('T', ' ')}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-          <details>
-            <summary>View chart data</summary>
-            <ul>
-              {rows.map((r) => (
-                <li key={String(r[labelKey])}>
-                  {String(r[labelKey])}: {format(r[keyName])}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </>
-      ) : (
-        <p>No recorded activity in this window.</p>
-      )}
-    </figure>
-  );
 }
 export function AdminApp() {
   const [staff, setStaff] = useState<Staff | null>(null),
@@ -243,11 +171,11 @@ export function AdminApp() {
     return () => window.removeEventListener('popstate', pop);
   }, []);
   useEffect(() => {
-    if (!staff) return;
+    if (!staff || tab === 'overview' || tab === 'analytics') return;
     let active = true;
     const generation = authGeneration.current;
     const endpoint =
-      tab === 'overview' || tab === 'analytics' || tab === 'settings'
+      tab === 'settings'
         ? '/' + tab
         : `/${tab}?page=${page}&search=${encodeURIComponent(search)}&filter=${filter}`;
     void request<Record<string, unknown>>(endpoint)
@@ -446,6 +374,8 @@ export function AdminApp() {
     const hidden = () => {
       if (document.hidden) {
         setGuestReviewId(null);
+        setSelected(null);
+        setPurpose(false);
         contentGeneration.current++;
         setContent(null);
         setEvidence(null);
@@ -592,131 +522,11 @@ export function AdminApp() {
             {notice}
           </p>
         )}
-        {loadedKey !== queryKey && (
+        {!['overview', 'analytics'].includes(tab) && loadedKey !== queryKey && (
           <p role="status">Loading current records…</p>
         )}
-        {tab === 'overview' && data && (
-          <>
-            <div className="staff-metrics">
-              {[
-                ['online', 'Online guests'],
-                ['activeConversations', 'Active conversations'],
-                ['waiting', 'Waiting guests'],
-                ['todayConversations', 'Today’s conversations'],
-                ['todayMessages', 'Today’s messages'],
-                ['totalSessions', 'Anonymous sessions · retained period'],
-                ['peakConcurrency', 'Peak online · this process'],
-                ['averageDuration', 'Average completed duration · seconds'],
-                ['pendingReports', 'Pending reports'],
-              ].map(([key, label]) => (
-                <article key={key}>
-                  <span>{label}</span>
-                  <strong>{format(data[key!])}</strong>
-                </article>
-              ))}
-            </div>
-            <section className="staff-panel">
-              <h2>A small window. A clear purpose.</h2>
-              <p>
-                Counts come from live session state and retained database
-                aggregates. Sessions are anonymous browser sessions, not unique
-                people. Today uses UTC. Aggregate history starts{' '}
-                {format(data.sinceDay)}; process metrics start{' '}
-                {format(data.processSince)}.
-              </p>
-              <button className="text-link" onClick={() => navigate('reports')}>
-                Open moderation queue →
-              </button>
-            </section>
-          </>
-        )}
-        {tab === 'analytics' && data && (
-          <>
-            <p className="muted">{String(data.scope)}</p>
-            <div className="staff-metrics">
-              <article>
-                <span>Peak concurrency · this process</span>
-                <strong>{format(data.peakConcurrency)}</strong>
-              </article>
-              <article>
-                <span>Mean matchmaking wait · seconds</span>
-                <strong>{format(data.averageWaitSeconds)}</strong>
-              </article>
-              <article>
-                <span>Measured waits</span>
-                <strong>{format(data.waitSamples)}</strong>
-              </article>
-            </div>
-            <div className="staff-charts">
-              <Chart
-                rows={data.weeks as Row[]}
-                label="Weekly conversations · UTC weeks"
-                keyName="conversations"
-                labelKey="week"
-              />
-              <Chart
-                rows={data.days as Row[]}
-                label="Daily peak concurrent guests"
-                keyName="peak_concurrency"
-                labelKey="day"
-              />
-              <Chart
-                rows={data.days as Row[]}
-                label="Daily active anonymous sessions · last 28 days"
-                keyName="active_guest_count"
-                labelKey="day"
-              />
-              <Chart
-                rows={data.days as Row[]}
-                label="Daily conversations · weekly activity"
-                keyName="chat_count"
-                labelKey="day"
-              />
-              <Chart
-                rows={data.days as Row[]}
-                label="Daily messages"
-                keyName="message_count"
-                labelKey="day"
-              />
-              <Chart
-                rows={data.hourly as Row[]}
-                label="Hourly messages · this process"
-                keyName="messages"
-                labelKey="hour"
-              />
-              <Chart
-                rows={data.days as Row[]}
-                label="Completed conversation time · seconds per day"
-                keyName="duration_seconds"
-                labelKey="day"
-              />
-            </div>
-            <section className="staff-panel">
-              <h2>Report statistics</h2>
-              {(data.reports as Row[]).length ? (
-                <ul>
-                  {(data.reports as Row[]).map((r, i) => (
-                    <li key={i}>
-                      {String(r.reason)} / {String(r.status)}: {format(r.count)}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>No reports recorded.</p>
-              )}
-              <h2>Server performance · current process</h2>
-              <dl className="staff-details">
-                {Object.entries(data.server as Record<string, unknown>).map(
-                  ([k, v]) => (
-                    <div key={k}>
-                      <dt>{title(k)}</dt>
-                      <dd>{format(v)}</dd>
-                    </div>
-                  ),
-                )}
-              </dl>
-            </section>
-          </>
+        {['overview', 'analytics'].includes(tab) && (
+          <AnalyticsDashboard revision={revision} onUnauthorized={fail} />
         )}
         {result && (
           <>
@@ -813,14 +623,13 @@ export function AdminApp() {
                             className="text-link staff-review-trigger"
                             data-review-id={String(row.id)}
                             aria-label={`Review ${tab === 'guests' ? 'guest' : 'record'} ${row.id}`}
-                            aria-haspopup={
-                              tab === 'guests' ? 'dialog' : undefined
-                            }
+                            aria-haspopup="dialog"
                             onClick={() => {
                               if (tab === 'guests') {
                                 setGuestReviewId(String(row.id));
                                 return;
                               }
+                              setError('');
                               contentGeneration.current++;
                               setEvidence(null);
                               setCaseContext(null);
@@ -871,28 +680,25 @@ export function AdminApp() {
           />
         )}
         {selected && ['reports', 'bans'].includes(tab) && (
-          <section
-            className="staff-panel staff-review"
-            aria-label="Review selected record"
+          <RecordReviewDialog
+            title={tab === 'reports' ? 'Report review' : 'Session moderation'}
+            onClose={() => {
+              contentGeneration.current++;
+              setEvidence(null);
+              setCaseContext(null);
+              setNoteDraft('');
+              setGuestReviewId(null);
+              setSelected(null);
+              setContent(null);
+              setPurpose(false);
+            }}
           >
-            <div className="staff-heading">
-              <h2>
-                {tab === 'reports' ? 'Report review' : 'Session moderation'}
-              </h2>
-              <button
-                onClick={() => {
-                  contentGeneration.current++;
-                  setEvidence(null);
-                  setCaseContext(null);
-                  setNoteDraft('');
-                  setGuestReviewId(null);
-                  setSelected(null);
-                  setContent(null);
-                }}
-              >
-                Close review
-              </button>
-            </div>
+            {pending && <p role="status">Updating record…</p>}
+            {error && (
+              <p className="staff-error" role="alert">
+                {error}
+              </p>
+            )}
             <dl className="staff-details">
               {Object.entries(selected).map(([k, v]) => (
                 <div key={k}>
@@ -1209,7 +1015,7 @@ export function AdminApp() {
                 )}
               </div>
             )}
-          </section>
+          </RecordReviewDialog>
         )}
         {tab === 'settings' && settings && data && (
           <form

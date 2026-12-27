@@ -1,3 +1,4 @@
+import { addCounts } from '../analytics/store.js';
 import { sql, eq } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
 import type { Runtime } from '../../core/runtime.js';
@@ -148,6 +149,7 @@ export class AdminService {
         expiresAt: new Date(Date.now() + minutes * 60000),
       });
       await this.audit(tx, actor.id, 'ban_created', id, reason);
+      await addCounts(tx, new Date(), { restrictions: 1 });
     });
     this.runtime.persistence!.banned.add(id);
     this.runtime.sessions.remove(id, 'revoked');

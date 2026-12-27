@@ -1,3 +1,4 @@
+import { addCounts } from '../analytics/store.js';
 import { databaseDate } from '../../db/timestamps.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
@@ -73,14 +74,15 @@ export class SavedRepository {
     ip: string,
     agent: string,
     policy: string,
+    returning = false,
   ) {
     return this.db.transaction(async (tx) => {
       const actor = await this.authenticate(tx, token);
       await tx.execute(
         sql`UPDATE saved_identities SET policy_version=${policy} WHERE id=${actor.id}`,
       );
-      await tx.execute(
-        sql`INSERT INTO saved_guest_bindings(guest_id,identity_id) VALUES(${guestId},${actor.id}) ON CONFLICT(guest_id) DO NOTHING`,
+      const binding = await tx.execute(
+        sql`INSERT INTO saved_guest_bindings(guest_id,identity_id) VALUES(${guestId},${actor.id}) ON CONFLICT(guest_id) DO NOTHING RETURNING guest_id`,
       );
       const browser = /Firefox\//.test(agent)
         ? 'Firefox'
@@ -108,6 +110,12 @@ export class SavedRepository {
       await tx.execute(
         sql`INSERT INTO saved_security(id,identity_id,device_id,ciphertext,key_id,first_active,last_active,expires_at) VALUES(${randomUUID()},${actor.id},${actor.device_id},${encrypted.ciphertext},${encrypted.keyId},now(),now(),least(${actor.expires_at},now()+${this.env.SAVED_SECURITY_DAYS}*interval '1 day'))`,
       );
+      if (binding.rows.length)
+        await addCounts(
+          tx,
+          new Date(),
+          returning ? { returning_sessions: 1 } : { new_sessions: 1 },
+        );
       return actor;
     });
   }
@@ -143,9 +151,13 @@ export class SavedRepository {
   async receipt(guest: string, conversationId: string, id: string) {
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT set_config('saved.counting','on',true)`);
-      await tx.execute(
-        sql`UPDATE saved_messages m SET delivered_at=coalesce(delivered_at,now()) FROM saved_guest_bindings b,saved_conversations c WHERE m.id=${id} AND m.conversation_id=${conversationId} AND b.guest_id=${guest} AND m.recipient=b.identity_id AND c.id=m.conversation_id AND c.expires_at>now()`,
+      const changed = await tx.execute(
+        sql`UPDATE saved_messages m SET delivered_at=coalesce(delivered_at,now()) FROM saved_guest_bindings b,saved_conversations c WHERE m.id=${id} AND m.conversation_id=${conversationId} AND b.guest_id=${guest} AND m.recipient=b.identity_id AND c.id=m.conversation_id AND c.expires_at>now() AND m.delivered_at IS NULL RETURNING m.id`,
       );
+      if (changed.rows.length)
+        await addCounts(tx, new Date(), {
+          delivered_messages: changed.rows.length,
+        });
     });
   }
   async touch(identity: string, device: string) {
@@ -217,6 +229,7 @@ export class SavedRepository {
     await tx.execute(
       sql`INSERT INTO reports(id,saved_conversation_id,reporter_identity_id,target_identity_id,reason,status,severity,created_at,expires_at) VALUES(${randomUUID()},${conversationId ?? null},${owner},${peer},${reason},'open','medium',now(),now()+${this.env.REPORT_RETENTION_DAYS}*interval '1 day')`,
     );
+    await addCounts(tx, new Date(), { reports: 1 });
   }
   async cleanup() {
     await this.db.transaction(async (tx) => {

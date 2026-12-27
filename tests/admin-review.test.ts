@@ -9,13 +9,92 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
 
+import { emptyCounts } from '../server/src/modules/analytics/metrics.js';
 const first = '00000000-0000-4000-8000-000000000001';
 const second = '00000000-0000-4000-8000-000000000002';
+const analyticsFixture = {
+  timezone: 'Asia/Dhaka',
+  generatedAt: '2026-12-27T06:00:00Z',
+  range: {
+    name: 'today',
+    start: '2026-12-27',
+    end: '2026-12-27',
+    grain: 'hour',
+  },
+  coverage: {
+    recordingFrom: '2026-12-27T05:00:00Z',
+    detailFrom: '2026-09-28T18:00:00Z',
+    hourlyDays: 31,
+    dailyDays: 90,
+    complete: false,
+    note: 'Observed aggregate counters. Earlier history unavailable.',
+    legacy: { since: null, through: null, messages: 0, sessions: 0 },
+  },
+  capabilities: { read: false, returning: false },
+  live: {
+    online: 12,
+    waiting: 2,
+    activeConversations: 5,
+    peakConcurrency: 20,
+    open_reports: 1,
+    active_restrictions: 2,
+    processSince: '2026-12-27T05:00:00Z',
+  },
+  totals: {
+    counts: {
+      ...emptyCounts(),
+      visits: 20,
+      mobile_visits: 12,
+      desktop_visits: 6,
+      tablet_visits: 2,
+      accepted_messages: 31,
+      delivered_messages: 21,
+      guest_sessions: 15,
+    },
+    peak: 20,
+    complete: false,
+  },
+  periods: Object.fromEntries(
+    ['today', 'week', 'month', 'lifetime'].map((k) => [
+      k,
+      {
+        counts: { ...emptyCounts(), accepted_messages: 31 },
+        peak: 20,
+        complete: false,
+      },
+    ]),
+  ),
+  series: [
+    {
+      ...emptyCounts(),
+      bucket: '2026-12-27T05:00:00Z',
+      guest_sessions: 15,
+      accepted_messages: 31,
+      delivered_messages: 21,
+    },
+  ],
+  moderation: [],
+  averages: { conversationSeconds: 12, waitSeconds: 2 },
+  server: {
+    uptimeSeconds: 3600,
+    rssBytes: 104857600,
+    heapBytes: 52428800,
+    eventLoopDelayMs: 1,
+    queryLatencyMs: 2,
+    database: { available: true, bytes: 5242880, connections: 3 },
+    pendingWrites: 0,
+    writesAvailable: true,
+    droppedAnalyticsBatches: 0,
+  },
+};
 const mockApi = (role: string, expiry = 3600000) => `
 window.fixture = { role: ${JSON.stringify(role)}, requests: [], pending: [], rows: [
  {id:'${first}',created_at:'2026-01-01T00:00:00Z',expires_at:'2099-01-01T00:00:00Z',banned:false,state:'IDLE'},
  {id:'${second}',created_at:'2026-01-02T00:00:00Z',expires_at:'2099-01-01T00:00:00Z',banned:false,state:'WAITING'}
 ]};
+window.fixture.analytics=${JSON.stringify(analyticsFixture)};
+const interval=window.setInterval.bind(window);
+window.setInterval=(fn,ms,...args)=>interval(fn,ms===20000 && window.fixture.fastRefresh?100:ms,...args);
 const schedule=window.setTimeout.bind(window);
 window.setTimeout=(fn,ms,...args)=>schedule(fn,ms===12000 && window.fixture.fastTimeout?30:ms,...args);
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -34,6 +113,13 @@ window.fetch = async (url, options={}) => {
   f.rows=f.rows.map(row=>row.id===JSON.parse(options.body).guestId?{...row,banned:true}:row);
   return json({ok:true});
  }
+ if(path.pathname==='/api/admin/analytics') {
+  if(f.analyticsStatus)return json({},f.analyticsStatus);
+  if(path.searchParams.get('format')==='csv')return new Response('record_type,accepted_messages\\r\\nsummary,31');
+  return json({...f.analytics,range:{...f.analytics.range,name:path.searchParams.get('range')}});
+ }
+ if(path.pathname==='/api/admin/reports')return json({rows:[{id:'report-fixture',status:'open',severity:'low',reason:'spam',has_evidence:true}],page:1,hasNext:false});
+ if(path.pathname==='/api/admin/bans')return json({rows:[{id:'ban-fixture',reason:'spam',revoked_at:null}],page:1,hasNext:false});
  if(path.pathname==='/api/admin/overview')return json({});
  return json({rows:[],page:1,hasNext:false});
 };`;
@@ -583,6 +669,118 @@ test(
             `Dialog fits ${width}px`,
           );
           await browser.close();
+        }
+      },
+    );
+
+    await t.test(
+      'analytics filters, CSV, refresh, errors and mobile cards use aggregate data',
+      async () => {
+        await browser.load(origin);
+        await browser.evaluate(
+          `window.fixture.fastRefresh=true;Array.from(document.querySelectorAll('.staff-sidebar button')).find(b=>b.textContent==='Analytics').click()`,
+        );
+        await browser.wait(
+          `document.querySelectorAll('.analytics-kpi').length>10`,
+        );
+        await browser.wait(
+          `window.fixture.requests.filter(r=>r.path==='/api/admin/analytics').length>=2`,
+        );
+        assert.equal(
+          await browser.evaluate(
+            `document.querySelector('.analytics-dashboard').textContent.includes('31')`,
+          ),
+          true,
+        );
+        for (const range of ['yesterday', '7days', '30days', 'all']) {
+          await browser.evaluate(
+            `(()=>{const s=document.querySelector('[aria-label="Analytics date range"]');s.value='${range}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+          );
+          await browser.wait(
+            `window.fixture.requests.some(r=>r.search==='?range=${range}') && !!document.querySelector('.analytics-kpi')`,
+          );
+        }
+        await browser.evaluate(
+          `(()=>{const s=document.querySelector('[aria-label="Analytics date range"]');s.value='custom';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+        );
+        await browser.wait(`!!document.querySelector('.analytics-dates')`);
+        await browser.evaluate(
+          `document.querySelector('.analytics-dates').requestSubmit()`,
+        );
+        await browser.wait(
+          `window.fixture.requests.some(r=>r.search.includes('range=custom&start=')) && !!document.querySelector('.analytics-kpi')`,
+        );
+        await browser.evaluate(
+          `window.URL.createObjectURL=()=>{window.fixture.exported=true;return 'blob:fixture'};window.HTMLAnchorElement.prototype.click=function(){};Array.from(document.querySelectorAll('.analytics-controls button')).find(b=>b.textContent==='Export aggregate CSV').click()`,
+        );
+        await browser.wait(`window.fixture.exported===true`);
+        assert.equal(
+          await browser.evaluate(
+            `window.fixture.requests.some(r=>r.search.includes('format=csv')&&r.cache==='no-store'&&r.credentials==='same-origin')`,
+          ),
+          true,
+        );
+        for (const width of [320, 360, 375, 390, 430]) {
+          await browser.call('Emulation.setDeviceMetricsOverride', {
+            width,
+            height: 780,
+            deviceScaleFactor: 1,
+            mobile: true,
+          });
+          assert.equal(
+            await browser.evaluate(
+              `document.documentElement.scrollWidth<=innerWidth`,
+            ),
+            true,
+            `Analytics fits ${width}px`,
+          );
+        }
+        await browser.evaluate(`window.fixture.analyticsStatus=503`);
+        await browser.wait(
+          `!!document.querySelector('.analytics-dashboard [role="alert"]')`,
+        );
+        await browser.evaluate(
+          `window.fixture.analyticsStatus=0;Array.from(document.querySelectorAll('.analytics-dashboard button')).find(b=>b.textContent==='Retry analytics').click()`,
+        );
+        await browser.wait(
+          `!document.querySelector('.analytics-dashboard [role="alert"]')`,
+        );
+        await browser.evaluate(
+          `Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))`,
+        );
+        await browser.wait(`!document.querySelector('.analytics-kpi')`);
+      },
+    );
+    await t.test(
+      'report and ban Review dialogs trap details and preserve explicit content access',
+      async () => {
+        await browser.load(origin);
+        for (const tab of ['Reports', 'Bans']) {
+          await browser.evaluate(
+            `Array.from(document.querySelectorAll('.staff-sidebar button')).find(b=>b.textContent==='${tab}').click()`,
+          );
+          await browser.wait(
+            `document.querySelector('.staff-table tbody')?.textContent.includes('${tab === 'Reports' ? 'report' : 'ban'}-fixture')`,
+          );
+          await browser.evaluate(
+            `document.querySelector('.staff-review-trigger').click()`,
+          );
+          await browser.wait(
+            `!!document.querySelector('.staff-review-dialog[open] dl')`,
+          );
+          assert.equal(
+            await browser.evaluate(
+              `window.fixture.requests.some(r=>r.path.startsWith('/api/admin/reports/'))`,
+            ),
+            false,
+          );
+          await browser.call('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'Escape',
+            code: 'Escape',
+            windowsVirtualKeyCode: 27,
+          });
+          await browser.wait(`!document.querySelector('.staff-review-dialog')`);
         }
       },
     );

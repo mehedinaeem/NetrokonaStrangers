@@ -1,3 +1,17 @@
+import {
+  addCounts,
+  cleanupCounts,
+} from '../server/src/modules/analytics/store.js';
+import {
+  dashboard,
+  dashboardQuery,
+  analyticsCsv,
+} from '../server/src/modules/analytics/dashboard.js';
+import {
+  dayAt,
+  midnight,
+  lifetimeAt,
+} from '../server/src/modules/analytics/metrics.js';
 import { migrationStatus } from '../server/src/db/migration-status.js';
 import { SavedRepository } from '../server/src/modules/saved/repository.js';
 import { savedCase } from '../server/src/modules/saved/admin.js';
@@ -65,7 +79,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE saved_identities,messages,reports,blocked_sessions,bans,admin_sessions,audit_logs,chat_sessions,guest_sessions,admins,daily_analytics,settings CASCADE`,
+    sql`TRUNCATE analytics_buckets,saved_identities,messages,reports,blocked_sessions,bans,admin_sessions,audit_logs,chat_sessions,guest_sessions,admins,daily_analytics,settings CASCADE`,
   );
 });
 after(async () => {
@@ -1770,6 +1784,22 @@ test('Saved Strangers persists cookie identities, isolates history, requires mut
       await request('/api/saved/messages/' + room.conversationId, a)
     ).json();
     assert.ok(history.messages[0].readAt);
+    await ack(b.socket, 'chat:received', {
+      conversationId: room.conversationId,
+      id: message.id,
+    });
+    await request('/api/saved/read', b, {
+      conversationId: room.conversationId,
+      messageIds: [message.id],
+    });
+    const [receiptTotals] = await db
+      .select()
+      .from(s.analyticsBuckets)
+      .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+    assert.equal(receiptTotals?.accepted_messages, 1);
+    assert.equal(receiptTotals?.delivered_messages, 1);
+    assert.equal(receiptTotals?.read_messages, 1);
+
     await ack(a.socket, 'chat:leave', { conversationId: room.conversationId });
     assert.equal(
       (await request('/api/saved/action', a, { id: b.id, action: 'invite' }))
@@ -1929,5 +1959,211 @@ test('release preflight validates the real applied migration ledger and refuses 
     await db.execute(
       sql`UPDATE drizzle.__drizzle_migrations SET hash=${original.hash} WHERE id=${original.id}`,
     );
+  }
+});
+
+test('aggregate counters deduplicate retries and receipts, survive metadata deletion/restarts, and exclude private text', async () => {
+  const repo = repository();
+  await repo.initialize();
+  const { guests, room } = await seed(repo);
+  const data = {
+    id: randomUUID(),
+    room,
+    sender: guests[0]!.id,
+    sentAt: Date.now(),
+    text: 'never expose this private বাংলা text',
+    sequence: 1,
+  };
+  await repo.message(data);
+  await repo.message(data);
+  await repo.delivery(room.id, 1);
+  await repo.delivery(room.id, 1);
+  await repo.delivery(room.id, 0);
+  await repo.endChat(room, room.startedAt + 12000, 'left');
+  await repo.endChat(room, room.startedAt + 12000, 'left');
+  const [life] = await db
+    .select()
+    .from(s.analyticsBuckets)
+    .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+  assert.equal(life?.guest_sessions, 2);
+  assert.equal(life?.new_sessions, 2);
+  assert.equal(life?.conversations_started, 1);
+  assert.equal(life?.conversations_ended, 1);
+  assert.equal(life?.accepted_messages, 1);
+  assert.equal(life?.delivered_messages, 1);
+  assert.equal(life?.read_messages, 0);
+  assert.equal(life?.successful_conversations, 1);
+  assert.equal(life?.duration_seconds, 12);
+  await assert.rejects(() =>
+    db
+      .update(s.chatSessions)
+      .set({ deliveredCount: 2 })
+      .where(eq(s.chatSessions.id, room.id)),
+  );
+  await db.delete(s.guestSessions);
+  await db.delete(s.chatSessions);
+  await repo.initialize();
+  const [after] = await db
+    .select()
+    .from(s.analyticsBuckets)
+    .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+  assert.equal(after?.accepted_messages, 1);
+  assert.equal(
+    after?.observedFrom.toISOString(),
+    life?.observedFrom.toISOString(),
+  );
+  assert.ok(!JSON.stringify(after).includes(data.text));
+  assert.ok(!JSON.stringify(after).includes(guests[0]!.id));
+  const count = (
+    await db.execute(sql`SELECT count(*)::integer AS count FROM messages`)
+  ).rows[0];
+  assert.equal(count?.count, 0);
+});
+
+test('hour/day/lifetime aggregates enforce Dhaka boundaries, retention, concurrency, capacity and counter bounds', async () => {
+  const at = new Date('2025-01-01T18:15:00Z');
+  await db.transaction((tx) =>
+    addCounts(tx, at, { visits: 1, mobile_visits: 1 }, 3),
+  );
+  const old = await db.select().from(s.analyticsBuckets);
+  assert.equal(
+    old.find((row) => row.kind === 'day')?.bucket.toISOString(),
+    '2025-01-01T18:00:00.000Z',
+  );
+  assert.equal(
+    old.find((row) => row.kind === 'hour')?.bucket.toISOString(),
+    '2025-01-01T18:00:00.000Z',
+  );
+  await Promise.all(
+    Array.from({ length: 10 }, () =>
+      db.transaction((tx) =>
+        addCounts(tx, new Date(), { visits: 1, desktop_visits: 1 }, 7),
+      ),
+    ),
+  );
+  await db.transaction((tx) => cleanupCounts(tx, 30));
+  const [life] = await db
+    .select()
+    .from(s.analyticsBuckets)
+    .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+  assert.equal(life?.visits, 11);
+  assert.equal(life?.peak_concurrency, 7);
+  assert.ok(
+    !(await db.select().from(s.analyticsBuckets)).some(
+      (row) =>
+        row.kind !== 'lifetime' &&
+        row.bucket < new Date(Date.now() - 31 * 86400000),
+    ),
+  );
+  await assert.rejects(() =>
+    db.transaction((tx) => addCounts(tx, new Date(), { visits: -1 })),
+  );
+  await assert.rejects(() =>
+    db
+      .insert(s.analyticsBuckets)
+      .values({ kind: 'day', bucket: new Date('2026-01-01T00:00:00Z') }),
+  );
+  await assert.rejects(() => db.update(s.analyticsBuckets).set({ visits: -1 }));
+  await db.delete(s.analyticsBuckets);
+  await db.execute(
+    sql`INSERT INTO analytics_buckets(kind,bucket) SELECT 'hour', '2025-01-01T00:00:00Z'::timestamptz+g*interval '1 hour' FROM generate_series(0,1199) g`,
+  );
+  await assert.rejects(() =>
+    db
+      .insert(s.analyticsBuckets)
+      .values({ kind: 'lifetime', bucket: lifetimeAt }),
+  );
+});
+
+test('analytics API requires staff auth, validates dates, exports aggregates and labels unavailable history honestly', async () => {
+  const f = await staffFixture();
+  try {
+    assert.equal((await f.request('/analytics?range=today')).status, 401);
+    const admin = await f.login();
+    for (const path of [
+      '?range=custom&start=2026-02-30&end=2026-03-01',
+      '?range=custom&start=2099-01-01&end=2099-01-02',
+      '?range=today&recipient=secret',
+      '?range=custom&start=2026-02-02&end=2026-01-01',
+    ])
+      assert.equal(
+        (await f.request('/analytics' + path, undefined, admin.cookie)).status,
+        400,
+        path,
+      );
+    await f.repo.count({
+      visits: 4,
+      mobile_visits: 3,
+      desktop_visits: 1,
+      accepted_messages: 5,
+      delivered_messages: 2,
+    });
+    const auditor = await f.login('auditor');
+    const response = await f.request(
+      '/analytics?range=today',
+      undefined,
+      auditor.cookie,
+    );
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+    const data = await response.json();
+    assert.equal(data.timezone, 'Asia/Dhaka');
+    assert.equal(data.totals.counts.visits, 4);
+    assert.equal(data.periods.lifetime.counts.accepted_messages, 5);
+    assert.equal(data.capabilities.read, false);
+    assert.equal(data.capabilities.returning, false);
+    assert.equal(data.coverage.complete, false);
+    assert.equal(data.server.writesAvailable, true);
+    const unavailable = await dashboard(
+      f.runtime,
+      dashboardQuery.parse({
+        range: 'custom',
+        start: '2020-01-01',
+        end: '2020-01-02',
+      }),
+    );
+    assert.equal(unavailable.totals.counts, null);
+    assert.deepEqual(unavailable.series, []);
+    const csv = await f.request(
+      '/analytics?range=all&format=csv',
+      undefined,
+      auditor.cookie,
+    );
+    assert.equal(csv.status, 200);
+    assert.match(csv.headers.get('content-type') ?? '', /text\/csv/);
+    const text = await csv.text();
+    assert.match(text, /accepted_messages/);
+    assert.ok(!text.includes(admin.cookie));
+    assert.equal(
+      analyticsCsv(data),
+      await (
+        await f.request(
+          '/analytics?range=today&format=csv',
+          undefined,
+          auditor.cookie,
+        )
+      ).text(),
+    );
+    const today = midnight(dayAt(Date.now()));
+    await db.execute(
+      sql`UPDATE analytics_buckets SET observed_from=${new Date(today.getTime() - 86400000)} WHERE kind='lifetime'`,
+    );
+    const full = await dashboard(
+      f.runtime,
+      dashboardQuery.parse({ range: 'today' }),
+    );
+    assert.equal(full.coverage.complete, true);
+    f.runtime.count({ match_attempts: 1 });
+    f.runtime.count({ failed_matches: 1 });
+    f.runtime.shutdown();
+    await f.persistence.close();
+    const [life] = await db
+      .select()
+      .from(s.analyticsBuckets)
+      .where(eq(s.analyticsBuckets.kind, 'lifetime'));
+    assert.equal(life?.match_attempts, 1);
+    assert.equal(life?.failed_matches, 1);
+  } finally {
+    await f.close();
   }
 });

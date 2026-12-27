@@ -1,3 +1,4 @@
+import { addCounts } from '../analytics/store.js';
 import { databaseIso } from '../../db/timestamps.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -283,9 +284,15 @@ export function savedRouter(runtime: Runtime) {
         p.data.messageIds.map((id) => sql`${id}::uuid`),
         sql`, `,
       );
-      await tx.execute(
-        sql`UPDATE saved_messages m SET delivered_at=coalesce(delivered_at,now()),read_at=coalesce(read_at,now()) WHERE m.conversation_id=${p.data.conversationId} AND m.recipient=${actor.id} AND m.id IN(${ids}) AND EXISTS(SELECT 1 FROM saved_conversations c WHERE c.id=m.conversation_id AND c.expires_at>now() AND (c.first=${actor.id} OR c.second=${actor.id}))`,
+      const changed = await tx.execute<{ reads: string; delivered: string }>(
+        sql`WITH eligible AS (SELECT m.id,(m.delivered_at IS NULL) AS newly_delivered FROM saved_messages m WHERE m.conversation_id=${p.data.conversationId} AND m.recipient=${actor.id} AND m.id IN(${ids}) AND m.read_at IS NULL AND EXISTS(SELECT 1 FROM saved_conversations c WHERE c.id=m.conversation_id AND c.expires_at>now() AND (c.first=${actor.id} OR c.second=${actor.id})) FOR UPDATE OF m), updated AS(UPDATE saved_messages m SET delivered_at=coalesce(m.delivered_at,now()),read_at=now() FROM eligible e WHERE m.id=e.id RETURNING e.newly_delivered) SELECT count(*) AS reads,count(*) FILTER(WHERE newly_delivered) AS delivered FROM updated`,
       );
+      const counts = changed.rows[0]!;
+      if (Number(counts.reads))
+        await addCounts(tx, new Date(), {
+          read_messages: Number(counts.reads),
+          delivered_messages: Number(counts.delivered),
+        });
     });
     res.json({ ok: true });
   });

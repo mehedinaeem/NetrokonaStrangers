@@ -194,6 +194,17 @@ export function Information({
           </section>
           <section>
             <h2>
+              {t('Aggregate platform statistics', 'সামগ্রিক প্ল্যাটফর্ম পরিসংখ্যান')}
+            </h2>
+            <p>
+              {t(
+                'Page visits, coarse mobile/tablet/desktop categories, sessions and chat/moderation events are counted in non-identifying hourly, daily and lifetime totals. Analytics stores no message content, raw device information or visitor identifiers. Hourly detail lasts up to 31 days and daily detail follows the period above. Lifetime totals survive deletion of individual metadata; they cannot identify a person. Returning sessions are measured only through an existing optional Saved Strangers cookie, without fingerprinting.',
+                'ভিজিট, মোবাইল/ট্যাবলেট/ডেস্কটপের সাধারণ বিভাগ, সেশন, চ্যাট ও মডারেশনের ঘটনা পরিচয়হীন ঘণ্টা, দিন ও সর্বমোট সংখ্যায় গণনা করা হয়। পরিসংখ্যানে বার্তার লেখা, ডিভাইসের মূল তথ্য বা ভিজিটরের পরিচয় রাখা হয় না। ঘণ্টাভিত্তিক তথ্য সর্বোচ্চ ৩১ দিন এবং দৈনিক তথ্য উপরের মেয়াদ অনুযায়ী থাকে। ব্যক্তিগত মেটাডেটা মুছলেও পরিচয়হীন সর্বমোট সংখ্যা থাকে। ফিরে আসা সেশন শুধু ঐচ্ছিক Saved Strangers কুকির মাধ্যমে বোঝা হয়; ফিঙ্গারপ্রিন্টিং করা হয় না।',
+              )}
+            </p>
+          </section>
+          <section>
+            <h2>
               {t(
                 'Deletion and operator contact',
                 'তথ্য মোছা ও অপারেটরের যোগাযোগ',

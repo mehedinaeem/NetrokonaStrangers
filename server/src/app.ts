@@ -1,3 +1,4 @@
+import { deviceCategory } from './modules/analytics/metrics.js';
 import { savedRouter } from './modules/saved/router.js';
 import { retentionPolicy } from './db/policy.js';
 import express from 'express';
@@ -42,8 +43,22 @@ export function createApp(env: Environment, runtime: Runtime) {
     }
     next();
   });
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     const started = performance.now();
+    const visit =
+      req.method === 'GET' &&
+      req.path === '/' &&
+      (req.headers.accept ?? '').includes('text/html') &&
+      !/prefetch/i.test(
+        String(req.headers['sec-purpose'] ?? req.headers.purpose ?? ''),
+      );
+    const device = visit
+      ? deviceCategory(req.headers['user-agent'] ?? '')
+      : undefined;
+    res.once('finish', () => {
+      if (visit && device && res.statusCode === 200)
+        runtime.count({ visits: 1, [device + '_visits']: 1 });
+    });
     res.on('finish', () =>
       runtime.log('info', 'http_request', {
         status: res.statusCode,

@@ -75,8 +75,9 @@ export function guestRouter(
   ) {
     if (!saved) return;
     try {
+      const returningCookie = readSavedCookie(req.headers.cookie, env);
       const { actor, token } = await saved.repository.identity(
-        readSavedCookie(req.headers.cookie, env),
+        returningCookie,
         retentionPolicy(env).version,
       );
       const old = saved.bindings.get(session.id);
@@ -91,6 +92,7 @@ export function guestRouter(
         remoteAddress(req, env),
         req.headers['user-agent'] ?? '',
         retentionPolicy(env).version,
+        Boolean(returningCookie),
       );
       if (!sessions.byId(session.id)) throw new AppError(401, 'UNAUTHORIZED');
       // Only one live guest per returning identity; renewal retains its binding.

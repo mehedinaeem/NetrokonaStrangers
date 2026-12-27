@@ -1,3 +1,8 @@
+import {
+  dashboard,
+  dashboardQuery,
+  analyticsCsv,
+} from '../analytics/dashboard.js';
 import { sql } from 'drizzle-orm';
 import { savedCase } from '../saved/admin.js';
 import { severitySchema } from '@nazrul-stranger/shared';
@@ -167,9 +172,22 @@ export function administrationRouter(runtime: Runtime) {
   router.get('/overview', async (_req, res) =>
     res.json(await service.overview()),
   );
-  router.get('/analytics', async (_req, res) =>
-    res.json(await service.analytics()),
-  );
+  router.get('/analytics', async (req, res) => {
+    if (!Object.keys(req.query).length)
+      return res.json(await service.analytics());
+    const input = dashboardQuery.safeParse(req.query);
+    if (!input.success) throw new AppError(400, 'INVALID_INPUT');
+    const data = await dashboard(runtime, input.data);
+    if (input.data.format === 'csv')
+      return res
+        .type('text/csv')
+        .set(
+          'Content-Disposition',
+          `attachment; filename=netrokona-analytics-${data.range.start}-${data.range.end}.csv`,
+        )
+        .send(analyticsCsv(data));
+    res.json(data);
+  });
   for (const kind of ['guests', 'conversations', 'reports', 'bans', 'audit'])
     router.get('/' + kind, async (req, res) => {
       const query = querySchema.safeParse(req.query);

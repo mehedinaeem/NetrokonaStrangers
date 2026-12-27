@@ -23,6 +23,7 @@ type Room = Conversation & {
   submissions: Map<string, DeliveryRecord>;
   receipts: Map<string, DeliveryRecord>;
   typing: Map<string, number>;
+  deliveredCount: number;
 };
 export class Chat {
   onStart: (room: Conversation) => void = () => {};
@@ -49,6 +50,7 @@ export class Chat {
       submissions: new Map(),
       receipts: new Map(),
       typing: new Map(),
+      deliveredCount: 0,
     };
     this.conversations.set(first, room);
     this.conversations.set(second, room);
@@ -108,8 +110,14 @@ export class Chat {
     const record = room.receipts.get(id);
     if (!record || record.recipient !== recipient)
       throw new AppError(409, 'NOT_MATCHED');
-    record.deliveredAt ??= this.now();
+    if (record.deliveredAt === undefined) {
+      record.deliveredAt = this.now();
+      room.deliveredCount++;
+    }
     return record;
+  }
+  deliveryCount(id: string, conversationId: string) {
+    return this.room(id, conversationId).deliveredCount;
   }
   setTyping(id: string, conversationId: string, typing: boolean, ttl: number) {
     const room = this.room(id, conversationId);
