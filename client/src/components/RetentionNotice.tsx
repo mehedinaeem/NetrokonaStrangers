@@ -24,7 +24,6 @@ export function RetentionNotice({
               )
             : t(policy.noticeEn, policy.noticeBn)}
         </p>
-        
       </details>
     );
   return (
