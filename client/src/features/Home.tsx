@@ -62,7 +62,7 @@ export function Home({
             ? t('Online count unavailable', 'অনলাইন সংখ্যা পাওয়া যাচ্ছে না')
             : t(
                 `${online.toLocaleString()} online now`,
-                `এখন অনলাইনে ${online.toLocaleString('bn-BD')} জন`,
+                `এখন একটিভ ${online.toLocaleString('bn-BD')} জন`,
               )}
         </span>
       </div>
@@ -91,7 +91,7 @@ export function Home({
         <p className="chat-first-reassurance">
           {t(
             'Anonymous · No registration · Adults 18+',
-            'বেনামি আড্ডা · নিবন্ধন ছাড়াই · শুধু ১৮+',
+            'পরিচয়হীন আড্ডা · নিবন্ধন ছাড়াই · শুধু ১৮+',
           )}
         </p>
         <p id="start-consent" className="start-consent">

@@ -428,35 +428,21 @@ export function Chat({
                       {scene.photo.license}
                     </a>
                     <br />
-                    {t(
-                      'Authentic Wikimedia Commons photographs rotate daily by Bangladesh time, with illustrated fallback if a photo cannot load.',
-                      'বাংলাদেশ সময় অনুযায়ী উইকিমিডিয়া কমন্সের আসল ছবি প্রতিদিন বদলায়; ছবি লোড না হলে বিকল্প চিত্র দেখানো হয়।',
-                    )}
+                    
                   </details>
                 </div>
-                <p className="form-note">
-                  {t(
-                    'Basic Bangla, Banglish and English keyword/spam checks run before delivery. They can miss abuse or flag harmless text. Repeated violations may pause sending and matching. Text is not logged or automatically attached to reports.',
-                    'পাঠানোর আগে সাধারণ বাংলা, বাংলিশ ও ইংরেজি শব্দ/স্প্যাম পরীক্ষা হয়। এতে ভুল বা অপব্যবহার বাদ পড়তে পারে। বারবার নিয়ম ভাঙলে নতুন আলাপ/পাঠানো সাময়িক বন্ধ হতে পারে। বার্তা লগ বা স্বয়ংক্রিয়ভাবে রিপোর্টে যুক্ত হয় না।',
-                  )}
-                </p>
+              
                 <time className="chat-menu-duration">
                   {t('Conversation duration', 'আলাপের সময়কাল')} ·{' '}
                   {formatDuration(elapsed, language)}
-                </time>
-                <p>
-                  {t(
-                    'Delivered means received by their browser, not read.',
-                    'পৌঁছেছে মানে ব্রাউজারে এসেছে, পড়া হয়েছে নয়।',
-                  )}
-                </p>
+                </time><br />
                 <a className="text-link" href="#/guidelines">
                   {t('Safety & guidelines', 'নিরাপত্তা ও নিয়ম')}
                 </a>
                 <p>
                   {t(
                     'Independent community project. Not a government service.',
-                    'স্বাধীন কমিউনিটি উদ্যোগ। সরকারি সেবা নয়।',
+                    'ইন্ডিপেন্ডেন্ট একটি প্রজেক্ট। সরকারি সেবা নয়।',
                   )}
                 </p>
               </div>
